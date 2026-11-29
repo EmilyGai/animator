@@ -52,3 +52,4 @@ In addition, students should implement the core functionality of evaluator.gleam
   changes the student didn't ask for.
 - When you finish a task, briefly explain how your change works and where the
   key logic lives.
+- Do not change anything in the README.md file or extension.txt unless the student asks for it.

@@ -1,19 +1,41 @@
-Colored lines and random colors
+a personalized greetings card that you can send digitally, can have a cover page and messages page(s)
+After, you can combine the pages into one greetings card and send it to an email, phone number
+- can generate a link for person to view the drawing
 
-This extension lets draw code choose stroke colors instead of using the app's
-single default beige. It adds new Shape variants without changing Point, Line,
-or Path, so existing drawings and Gradescope tests that use Line still work.
+1. add a color/random color to line/shape that is created. 
+only when clicking the restart button or rerendering the drawing because of a change in code 
+will change the randomized colors on the canvas
 
-ColorLine(start, end, color) draws a straight segment like Line, but uses an
-explicit Color(r, g, b) whose channels are integers in [0, 255]. Example:
+2. 
 
-  Path(ColorLine(Point(0, 0), Point(100, 100), Color(255, 80, 40)), 0, 10, 3)
+add different shapes like circles(you can change the radius, semimajor and semiminor axis), 
+polynomials (), sin/cos curves, polygons/triangles 
+into the default drawings drop down list
 
-RandomColorLine(start, end) is the randomizable option: each time draw runs,
-every RandomColorLine path picks a fresh random RGB color. Fans, spirals, and
-other multi-path drawings become multicolored automatically, and dragging the
-shape slider (which re-runs draw) reshuffles the palette.
+3. fill in the shapes if it's a line/
+can change the background of the animation canvas, which goes underneath all the drawings/canvas additions
+When filling the shape with a color/random color, do not rerender the color inside the shape. 
+the assigned color can either be an outline or fill of the shape
 
-Plain Line paths keep the app default color. The Built-ins panel documents
-Color, ColorLine, and RandomColorLine. A new starting example, color_fan,
-shows RandomColorLine in use.
+4. place readable text onto animation canvas. find a way to represent string onto the canvas. add a new 
+shape text (type could be title, caption, body) so the user can add a text message onto the canvas. 
+have the default center coordinate of the text be (0,0), matching where writing on a card usually starts
+and y grows downwards. Text labels can sit over images/points/lines. 
+Users can choose to have text box filled or not filled with a color they pick (default to background color)
+
+6. rotate the drawings
+
+5. add a new drawing in the default drawings list that is .... with code that automatically rotates it 
+at the default speed
+
+
+7. can change the gap between the lines being drawn
+
+8. can export as a PNG or 360 no
+
+9. create a moving character across the screen (using ascii art), shapes like ellipses (balloons with wavy strings, banners are arcs and hanging letters are rotated shapes)
+
+
+
+#automated coding
+You can also have an option for users to select the color they want from a popup color palette which automatically changes the code
