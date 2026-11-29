@@ -15,7 +15,31 @@ import {
 } from "./gleam.mjs";
 import * as $limits from "./limits.mjs";
 import * as $shape from "./shape.mjs";
-import { ColorLine, Line, Path, Point } from "./shape.mjs";
+import {
+  Circle,
+  ColorLine,
+  CosCurve,
+  CubicCurve,
+  Ellipse,
+  Line,
+  Path,
+  Point,
+  QuadraticCurve,
+  QuarticCurve,
+  Rectangle,
+  RegularPolygon,
+  SinCurve,
+  Triangle,
+} from "./shape.mjs";
+
+function int_max(a, b) {
+  let $ = a > b;
+  if ($) {
+    return a;
+  } else {
+    return b;
+  }
+}
 
 function to_point(v) {
   if (v instanceof VData) {
@@ -47,6 +71,34 @@ function to_point(v) {
   } else {
     return new Error(new BadDrawing("expected a Point"));
   }
+}
+
+function mix(a, b) {
+  let n = ((a % 10_007) * 31 + (b % 997) * 17) + 13;
+  let $ = n < 0;
+  if ($) {
+    return $int.negate(n) % 65_521;
+  } else {
+    return n % 65_521;
+  }
+}
+
+/**
+ * Stable pseudo-random RGB for RandomColorLine from seed and path index.
+ * Uses small modular arithmetic so values stay exact on JavaScript numbers
+ * (huge multiplies overflow to floats and were collapsing to black).
+ * 
+ * @ignore
+ */
+function random_rgb(seed, index) {
+  let s0 = mix(seed, index);
+  let s1 = mix(s0, 1);
+  let s2 = mix(s1, 2);
+  return [
+    $int.to_float(40 + (s0 % 216)),
+    $int.to_float(40 + (s1 % 216)),
+    $int.to_float(40 + (s2 % 216)),
+  ];
 }
 
 function clamp_byte(n) {
@@ -132,7 +184,7 @@ function to_rgb(v) {
   }
 }
 
-function to_shape(v) {
+function to_shape(v, color_seed, index) {
   if (v instanceof VData) {
     let $ = v.fields;
     if ($ instanceof $Empty) {
@@ -170,51 +222,311 @@ function to_shape(v) {
                 return $result.try$(
                   to_point(end),
                   (c) => {
-                    return new Ok(
-                      new ColorLine(
-                        a,
-                        c,
-                        $int.to_float($int.random(256)),
-                        $int.to_float($int.random(256)),
-                        $int.to_float($int.random(256)),
-                      ),
-                    );
+                    let $4 = random_rgb(color_seed, index);
+                    let r = $4[0];
+                    let g = $4[1];
+                    let blue = $4[2];
+                    return new Ok(new ColorLine(a, c, r, g, blue));
                   },
                 );
               },
             );
+          } else if ($3 === "Circle") {
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let center = $.head;
+              let radius = $4[0];
+              return $result.try$(
+                to_point(center),
+                (c) => {
+                  return new Ok(
+                    new Circle(c, $int.to_float(int_max(radius, 0))),
+                  );
+                },
+              );
+            } else {
+              return new Error(
+                new BadDrawing("a Path's shape must be a recognized shape"),
+              );
+            }
           } else {
             return new Error(
               new BadDrawing("a Path's shape must be a recognized shape"),
             );
           }
-        } else if ($2.tail instanceof $Empty && v.tag === "ColorLine") {
-          let start = $.head;
-          let end = $1.head;
-          let color = $2.head;
-          return $result.try$(
-            to_point(start),
-            (a) => {
+        } else {
+          let $3 = $2.tail;
+          if ($3 instanceof $Empty) {
+            let $4 = v.tag;
+            if ($4 === "ColorLine") {
+              let start = $.head;
+              let end = $1.head;
+              let color = $2.head;
               return $result.try$(
-                to_point(end),
-                (c) => {
+                to_point(start),
+                (a) => {
                   return $result.try$(
-                    to_rgb(color),
-                    (_use0) => {
-                      let r = _use0[0];
-                      let g = _use0[1];
-                      let blue = _use0[2];
-                      return new Ok(new ColorLine(a, c, r, g, blue));
+                    to_point(end),
+                    (c) => {
+                      return $result.try$(
+                        to_rgb(color),
+                        (_use0) => {
+                          let r = _use0[0];
+                          let g = _use0[1];
+                          let blue = _use0[2];
+                          return new Ok(new ColorLine(a, c, r, g, blue));
+                        },
+                      );
                     },
                   );
                 },
               );
-            },
-          );
-        } else {
-          return new Error(
-            new BadDrawing("a Path's shape must be a recognized shape"),
-          );
+            } else if ($4 === "Ellipse") {
+              let $5 = $1.head;
+              if ($5 instanceof VInt) {
+                let $6 = $2.head;
+                if ($6 instanceof VInt) {
+                  let center = $.head;
+                  let rx = $5[0];
+                  let ry = $6[0];
+                  return $result.try$(
+                    to_point(center),
+                    (c) => {
+                      return new Ok(
+                        new Ellipse(
+                          c,
+                          $int.to_float(int_max(rx, 0)),
+                          $int.to_float(int_max(ry, 0)),
+                        ),
+                      );
+                    },
+                  );
+                } else {
+                  return new Error(
+                    new BadDrawing("a Path's shape must be a recognized shape"),
+                  );
+                }
+              } else {
+                return new Error(
+                  new BadDrawing("a Path's shape must be a recognized shape"),
+                );
+              }
+            } else if ($4 === "Triangle") {
+              let a = $.head;
+              let b = $1.head;
+              let c = $2.head;
+              return $result.try$(
+                to_point(a),
+                (pa) => {
+                  return $result.try$(
+                    to_point(b),
+                    (pb) => {
+                      return $result.try$(
+                        to_point(c),
+                        (pc) => { return new Ok(new Triangle(pa, pb, pc)); },
+                      );
+                    },
+                  );
+                },
+              );
+            } else if ($4 === "Rectangle") {
+              let $5 = $1.head;
+              if ($5 instanceof VInt) {
+                let $6 = $2.head;
+                if ($6 instanceof VInt) {
+                  let center = $.head;
+                  let width = $5[0];
+                  let height = $6[0];
+                  return $result.try$(
+                    to_point(center),
+                    (c) => {
+                      return new Ok(
+                        new Rectangle(
+                          c,
+                          $int.to_float(int_max(width, 0)),
+                          $int.to_float(int_max(height, 0)),
+                        ),
+                      );
+                    },
+                  );
+                } else {
+                  return new Error(
+                    new BadDrawing("a Path's shape must be a recognized shape"),
+                  );
+                }
+              } else {
+                return new Error(
+                  new BadDrawing("a Path's shape must be a recognized shape"),
+                );
+              }
+            } else if ($4 === "RegularPolygon") {
+              let $5 = $1.head;
+              if ($5 instanceof VInt) {
+                let $6 = $2.head;
+                if ($6 instanceof VInt) {
+                  let center = $.head;
+                  let sides = $5[0];
+                  let radius = $6[0];
+                  return $result.try$(
+                    to_point(center),
+                    (c) => {
+                      return new Ok(
+                        new RegularPolygon(
+                          c,
+                          $int.to_float(int_max(sides, 3)),
+                          $int.to_float(int_max(radius, 0)),
+                        ),
+                      );
+                    },
+                  );
+                } else {
+                  return new Error(
+                    new BadDrawing("a Path's shape must be a recognized shape"),
+                  );
+                }
+              } else {
+                return new Error(
+                  new BadDrawing("a Path's shape must be a recognized shape"),
+                );
+              }
+            } else {
+              return new Error(
+                new BadDrawing("a Path's shape must be a recognized shape"),
+              );
+            }
+          } else if ($3.tail instanceof $Empty) {
+            let $4 = $.head;
+            if ($4 instanceof VInt) {
+              let $5 = $1.head;
+              if ($5 instanceof VInt) {
+                let $6 = $2.head;
+                if ($6 instanceof VInt) {
+                  let $7 = $3.head;
+                  if ($7 instanceof VInt) {
+                    let $8 = v.tag;
+                    if ($8 === "QuadraticCurve") {
+                      let x0 = $4[0];
+                      let x1 = $5[0];
+                      let scale = $6[0];
+                      let samples = $7[0];
+                      return new Ok(
+                        new QuadraticCurve(
+                          $int.to_float(x0),
+                          $int.to_float(x1),
+                          $int.to_float(
+                            (() => {
+                              if (scale === 0) {
+                                return 1;
+                              } else {
+                                return scale;
+                              }
+                            })(),
+                          ),
+                          $int.to_float(int_max(samples, 2)),
+                        ),
+                      );
+                    } else if ($8 === "CubicCurve") {
+                      let x0 = $4[0];
+                      let x1 = $5[0];
+                      let scale = $6[0];
+                      let samples = $7[0];
+                      return new Ok(
+                        new CubicCurve(
+                          $int.to_float(x0),
+                          $int.to_float(x1),
+                          $int.to_float(
+                            (() => {
+                              if (scale === 0) {
+                                return 1;
+                              } else {
+                                return scale;
+                              }
+                            })(),
+                          ),
+                          $int.to_float(int_max(samples, 2)),
+                        ),
+                      );
+                    } else if ($8 === "QuarticCurve") {
+                      let x0 = $4[0];
+                      let x1 = $5[0];
+                      let scale = $6[0];
+                      let samples = $7[0];
+                      return new Ok(
+                        new QuarticCurve(
+                          $int.to_float(x0),
+                          $int.to_float(x1),
+                          $int.to_float(
+                            (() => {
+                              if (scale === 0) {
+                                return 1;
+                              } else {
+                                return scale;
+                              }
+                            })(),
+                          ),
+                          $int.to_float(int_max(samples, 2)),
+                        ),
+                      );
+                    } else if ($8 === "SinCurve") {
+                      let x0 = $4[0];
+                      let x1 = $5[0];
+                      let amplitude = $6[0];
+                      let samples = $7[0];
+                      return new Ok(
+                        new SinCurve(
+                          $int.to_float(x0),
+                          $int.to_float(x1),
+                          $int.to_float(amplitude),
+                          $int.to_float(int_max(samples, 2)),
+                        ),
+                      );
+                    } else if ($8 === "CosCurve") {
+                      let x0 = $4[0];
+                      let x1 = $5[0];
+                      let amplitude = $6[0];
+                      let samples = $7[0];
+                      return new Ok(
+                        new CosCurve(
+                          $int.to_float(x0),
+                          $int.to_float(x1),
+                          $int.to_float(amplitude),
+                          $int.to_float(int_max(samples, 2)),
+                        ),
+                      );
+                    } else {
+                      return new Error(
+                        new BadDrawing(
+                          "a Path's shape must be a recognized shape",
+                        ),
+                      );
+                    }
+                  } else {
+                    return new Error(
+                      new BadDrawing(
+                        "a Path's shape must be a recognized shape",
+                      ),
+                    );
+                  }
+                } else {
+                  return new Error(
+                    new BadDrawing("a Path's shape must be a recognized shape"),
+                  );
+                }
+              } else {
+                return new Error(
+                  new BadDrawing("a Path's shape must be a recognized shape"),
+                );
+              }
+            } else {
+              return new Error(
+                new BadDrawing("a Path's shape must be a recognized shape"),
+              );
+            }
+          } else {
+            return new Error(
+              new BadDrawing("a Path's shape must be a recognized shape"),
+            );
+          }
         }
       }
     }
@@ -225,7 +537,7 @@ function to_shape(v) {
   }
 }
 
-function to_path(v) {
+function to_path(v, color_seed, index) {
   if (v instanceof VData) {
     let $ = v.fields;
     if ($ instanceof $Empty) {
@@ -260,7 +572,7 @@ function to_path(v) {
                   let end = $5[0];
                   let thickness = $6[0];
                   return $result.try$(
-                    to_shape(shape),
+                    to_shape(shape, color_seed, index),
                     (s) => {
                       return new Ok(
                         new Path(
@@ -303,8 +615,11 @@ function to_path(v) {
 /**
  * Call the program's draw function on shape_slider, returning its list of
  * paths or the evaluation error, so the app can show failures.
+ *
+ * `color_seed` picks RandomColorLine colors. Keep the seed fixed so colors
+ * stay the same across shape-slider moves, code edits, restart, pause, and reset.
  */
-export function try_draw(shape_slider, global) {
+export function try_draw(shape_slider, global, color_seed) {
   let $ = $evaluator.run(
     "draw",
     listPrepend(new VInt(shape_slider), $List$Empty$const),
@@ -318,7 +633,14 @@ export function try_draw(shape_slider, global) {
       if ($2) {
         return new Error(EvalError$PathLimit$const);
       } else {
-        return $list.try_map(items, to_path);
+        let _pipe = $list.index_map(
+          items,
+          (item, index) => { return [item, index]; },
+        );
+        return $list.try_map(
+          _pipe,
+          (pair) => { return to_path(pair[0], color_seed, pair[1]); },
+        );
       }
     } else {
       return new Error(new BadDrawing("return value of draw is not a list"));

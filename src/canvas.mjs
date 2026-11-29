@@ -75,6 +75,20 @@ export function resetClock() {
   clock = 0;
 }
 
+// Restart playback for the current rate: forward starts empty (clock 0);
+// reverse starts from the finished drawing (endClock) and rewinds.
+export function restartClock() {
+  if (
+    rate < 0 &&
+    drawing &&
+    Number.isFinite(drawing.endClock)
+  ) {
+    clock = drawing.endClock;
+  } else {
+    clock = 0;
+  }
+}
+
 function frame(ts) {
   // Cap dt so a backgrounded/paused tab can't jump the clock far ahead.
   const dt = Math.min((ts - lastTs) / 1000, 0.1);

@@ -9,13 +9,21 @@ import gleam/int
 import gleam/list
 import gleam/result
 import limits
-import shape.{type Path, type Point, type Shape, ColorLine, Line, Path, Point}
+import shape.{
+  type Path, type Point, type Shape, Circle, ColorLine, CosCurve, CubicCurve,
+  Ellipse, Line, Path, Point, QuadraticCurve, QuarticCurve, Rectangle,
+  RegularPolygon, SinCurve, Triangle,
+}
 
 /// Call the program's draw function on shape_slider, returning its list of
 /// paths or the evaluation error, so the app can show failures.
+///
+/// `color_seed` picks RandomColorLine colors. Keep the seed fixed so colors
+/// stay the same across shape-slider moves, code edits, restart, pause, and reset.
 pub fn try_draw(
   shape_slider: Int,
   global: GlobalFrame,
+  color_seed: Int,
 ) -> Result(List(Path), EvalError) {
   case evaluator.run("draw", [VInt(shape_slider)], global) {
     Ok(VList(items)) ->
@@ -24,17 +32,19 @@ pub fn try_draw(
       // also capped.
       case list.length(items) > limits.path_limit {
         True -> Error(PathLimit)
-        False -> list.try_map(items, to_path)
+        False ->
+          list.index_map(items, fn(item, index) { #(item, index) })
+          |> list.try_map(fn(pair) { to_path(pair.0, color_seed, pair.1) })
       }
     Ok(_) -> Error(BadDrawing("return value of draw is not a list"))
     Error(err) -> Error(err)
   }
 }
 
-fn to_path(v: Value) -> Result(Path, EvalError) {
+fn to_path(v: Value, color_seed: Int, index: Int) -> Result(Path, EvalError) {
   case v {
     VData("Path", [shape, VInt(start), VInt(end), VInt(thickness)]) -> {
-      use s <- result.try(to_shape(shape))
+      use s <- result.try(to_shape(shape, color_seed, index))
       Ok(Path(
         s,
         int.to_float(start),
@@ -46,7 +56,11 @@ fn to_path(v: Value) -> Result(Path, EvalError) {
   }
 }
 
-fn to_shape(v: Value) -> Result(Shape, EvalError) {
+fn to_shape(
+  v: Value,
+  color_seed: Int,
+  index: Int,
+) -> Result(Shape, EvalError) {
   case v {
     VData("Line", [start, end]) -> {
       use a <- result.try(to_point(start))
@@ -59,20 +73,95 @@ fn to_shape(v: Value) -> Result(Shape, EvalError) {
       use #(r, g, blue) <- result.try(to_rgb(color))
       Ok(ColorLine(a, c, r, g, blue))
     }
-    // Roll a fresh RGB once per draw() so each RandomColorLine is a new color
-    // until the code or shape slider re-runs.
+    // Deterministic from color_seed + path index so redraws keep the palette.
     VData("RandomColorLine", [start, end]) -> {
       use a <- result.try(to_point(start))
       use c <- result.try(to_point(end))
-      Ok(ColorLine(
-        a,
+      let #(r, g, blue) = random_rgb(color_seed, index)
+      Ok(ColorLine(a, c, r, g, blue))
+    }
+    VData("Circle", [center, VInt(radius)]) -> {
+      use c <- result.try(to_point(center))
+      Ok(Circle(c, int.to_float(int_max(radius, 0))))
+    }
+    VData("Ellipse", [center, VInt(rx), VInt(ry)]) -> {
+      use c <- result.try(to_point(center))
+      Ok(Ellipse(c, int.to_float(int_max(rx, 0)), int.to_float(int_max(ry, 0))))
+    }
+    VData("Triangle", [a, b, c]) -> {
+      use pa <- result.try(to_point(a))
+      use pb <- result.try(to_point(b))
+      use pc <- result.try(to_point(c))
+      Ok(Triangle(pa, pb, pc))
+    }
+    VData("Rectangle", [center, VInt(width), VInt(height)]) -> {
+      use c <- result.try(to_point(center))
+      Ok(Rectangle(
         c,
-        int.to_float(int.random(256)),
-        int.to_float(int.random(256)),
-        int.to_float(int.random(256)),
+        int.to_float(int_max(width, 0)),
+        int.to_float(int_max(height, 0)),
       ))
     }
+    VData("RegularPolygon", [center, VInt(sides), VInt(radius)]) -> {
+      use c <- result.try(to_point(center))
+      Ok(RegularPolygon(
+        c,
+        int.to_float(int_max(sides, 3)),
+        int.to_float(int_max(radius, 0)),
+      ))
+    }
+    VData("QuadraticCurve", [VInt(x0), VInt(x1), VInt(scale), VInt(samples)]) ->
+      Ok(QuadraticCurve(
+        int.to_float(x0),
+        int.to_float(x1),
+        int.to_float(case scale {
+          0 -> 1
+          s -> s
+        }),
+        int.to_float(int_max(samples, 2)),
+      ))
+    VData("CubicCurve", [VInt(x0), VInt(x1), VInt(scale), VInt(samples)]) ->
+      Ok(CubicCurve(
+        int.to_float(x0),
+        int.to_float(x1),
+        int.to_float(case scale {
+          0 -> 1
+          s -> s
+        }),
+        int.to_float(int_max(samples, 2)),
+      ))
+    VData("QuarticCurve", [VInt(x0), VInt(x1), VInt(scale), VInt(samples)]) ->
+      Ok(QuarticCurve(
+        int.to_float(x0),
+        int.to_float(x1),
+        int.to_float(case scale {
+          0 -> 1
+          s -> s
+        }),
+        int.to_float(int_max(samples, 2)),
+      ))
+    VData("SinCurve", [VInt(x0), VInt(x1), VInt(amplitude), VInt(samples)]) ->
+      Ok(SinCurve(
+        int.to_float(x0),
+        int.to_float(x1),
+        int.to_float(amplitude),
+        int.to_float(int_max(samples, 2)),
+      ))
+    VData("CosCurve", [VInt(x0), VInt(x1), VInt(amplitude), VInt(samples)]) ->
+      Ok(CosCurve(
+        int.to_float(x0),
+        int.to_float(x1),
+        int.to_float(amplitude),
+        int.to_float(int_max(samples, 2)),
+      ))
     _ -> Error(BadDrawing("a Path's shape must be a recognized shape"))
+  }
+}
+
+fn int_max(a: Int, b: Int) -> Int {
+  case a > b {
+    True -> a
+    False -> b
   }
 }
 
@@ -104,5 +193,28 @@ fn clamp_byte(n: Int) -> Int {
         True -> 255
         False -> n
       }
+  }
+}
+
+/// Stable pseudo-random RGB for RandomColorLine from seed and path index.
+/// Uses small modular arithmetic so values stay exact on JavaScript numbers
+/// (huge multiplies overflow to floats and were collapsing to black).
+fn random_rgb(seed: Int, index: Int) -> #(Float, Float, Float) {
+  let s0 = mix(seed, index)
+  let s1 = mix(s0, 1)
+  let s2 = mix(s1, 2)
+  // Bias away from near-black so strokes stay visible on the dark canvas.
+  #(
+    int.to_float(40 + s0 % 216),
+    int.to_float(40 + s1 % 216),
+    int.to_float(40 + s2 % 216),
+  )
+}
+
+fn mix(a: Int, b: Int) -> Int {
+  let n = { a % 10_007 } * 31 + { b % 997 } * 17 + 13
+  case n < 0 {
+    True -> int.negate(n) % 65_521
+    False -> n % 65_521
   }
 }

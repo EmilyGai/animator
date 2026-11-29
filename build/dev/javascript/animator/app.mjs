@@ -31,7 +31,7 @@ import * as $shape from "./shape.mjs";
 const FILEPATH = "src/app.gleam";
 
 export class Model extends $CustomType {
-  constructor(source, code_open, output, shape_slider, speed, paused, drawings, selected) {
+  constructor(source, code_open, output, shape_slider, speed, paused, drawings, selected, color_seed) {
     super();
     this.source = source;
     this.code_open = code_open;
@@ -41,9 +41,10 @@ export class Model extends $CustomType {
     this.paused = paused;
     this.drawings = drawings;
     this.selected = selected;
+    this.color_seed = color_seed;
   }
 }
-export const Model$Model = (source, code_open, output, shape_slider, speed, paused, drawings, selected) =>
+export const Model$Model = (source, code_open, output, shape_slider, speed, paused, drawings, selected, color_seed) =>
   new Model(source,
   code_open,
   output,
@@ -51,7 +52,8 @@ export const Model$Model = (source, code_open, output, shape_slider, speed, paus
   speed,
   paused,
   drawings,
-  selected);
+  selected,
+  color_seed);
 export const Model$isModel = (value) => value instanceof Model;
 export const Model$Model$source = (value) => value.source;
 export const Model$Model$0 = (value) => value.source;
@@ -69,6 +71,8 @@ export const Model$Model$drawings = (value) => value.drawings;
 export const Model$Model$6 = (value) => value.drawings;
 export const Model$Model$selected = (value) => value.selected;
 export const Model$Model$7 = (value) => value.selected;
+export const Model$Model$color_seed = (value) => value.color_seed;
+export const Model$Model$8 = (value) => value.color_seed;
 
 export class SetCode extends $CustomType {
   constructor($0) {
@@ -216,6 +220,7 @@ export function init(_) {
       false,
       library.drawings,
       library.selected,
+      $int.random(1_000_000_000),
     ),
     $effect.batch(
       listPrepend(
@@ -229,11 +234,11 @@ export function init(_) {
   ];
 }
 
-function run_source(shape_slider, source) {
+function run_source(shape_slider, source, color_seed) {
   let $ = $parser.parse_program(source, $builtins.global_frame());
   if ($ instanceof Ok) {
     let program = $[0];
-    let $1 = $drawing.try_draw(shape_slider, program);
+    let $1 = $drawing.try_draw(shape_slider, program, color_seed);
     if ($1 instanceof Ok) {
       return $1;
     } else {
@@ -256,7 +261,7 @@ function clear_drawing() {
 }
 
 function apply_drawing_result(model, source, shape_slider, on_ok) {
-  let $ = run_source(shape_slider, source);
+  let $ = run_source(shape_slider, source, model.color_seed);
   if ($ instanceof Ok) {
     let paths = $[0];
     return [
@@ -269,6 +274,7 @@ function apply_drawing_result(model, source, shape_slider, on_ok) {
         model.paused,
         model.drawings,
         model.selected,
+        model.color_seed,
       ),
       $effect.batch(
         listPrepend(
@@ -290,6 +296,7 @@ function apply_drawing_result(model, source, shape_slider, on_ok) {
         model.paused,
         model.drawings,
         model.selected,
+        model.color_seed,
       ),
       $effect.batch(
         listPrepend(
@@ -339,6 +346,7 @@ function open_drawing(model, drawings, name, source) {
     model.paused,
     drawings,
     name,
+    model.color_seed,
   );
   save_model_library(model$1);
   return [
@@ -355,27 +363,24 @@ function open_drawing(model, drawings, name, source) {
   ];
 }
 
-function reset_clock() {
-  return $effect.from((_) => { return $render.reset_clock(); });
-}
-
 function set_speed(rate) {
   return $effect.from((_) => { return $render.set_speed(rate); });
 }
 
 /**
- * Push paths to the canvas without touching the clock or speed.
+ * Replace the drawing and jump the clock to 0 so the reveal plays again.
  * 
  * @ignore
  */
-function push_drawing(paths) {
+function restart_drawing(paths) {
   return $effect.from(
     (_) => {
       let rendered = $list.map(
         paths,
         (path) => { return $render.render_path(path, path_color); },
       );
-      return $render.set_drawing(rendered);
+      $render.set_drawing(rendered);
+      return $render.reset_clock();
     },
   );
 }
@@ -402,6 +407,27 @@ function parse_speed(raw) {
   }
 }
 
+/**
+ * Push paths to the canvas without touching the clock or speed.
+ * 
+ * @ignore
+ */
+function push_drawing(paths) {
+  return $effect.from(
+    (_) => {
+      let rendered = $list.map(
+        paths,
+        (path) => { return $render.render_path(path, path_color); },
+      );
+      return $render.set_drawing(rendered);
+    },
+  );
+}
+
+function reset_clock() {
+  return $effect.from((_) => { return $render.reset_clock(); });
+}
+
 export function update(model, msg) {
   if (msg instanceof SetCode) {
     let text = msg[0];
@@ -415,6 +441,7 @@ export function update(model, msg) {
       model.paused,
       drawings,
       model.selected,
+      model.color_seed,
     );
     save_model_library(model$1);
     return apply_drawing_result(
@@ -452,6 +479,7 @@ export function update(model, msg) {
       model.paused,
       model.drawings,
       model.selected,
+      model.color_seed,
     );
     let $ = model$1.paused;
     if ($) {
@@ -472,6 +500,7 @@ export function update(model, msg) {
           false,
           model.drawings,
           model.selected,
+          model.color_seed,
         ),
         set_speed(model.speed),
       ];
@@ -486,6 +515,7 @@ export function update(model, msg) {
           true,
           model.drawings,
           model.selected,
+          model.color_seed,
         ),
         set_speed(0.0),
       ];
@@ -500,12 +530,13 @@ export function update(model, msg) {
       false,
       model.drawings,
       model.selected,
+      $int.random(1_000_000_000),
     );
     let $ = apply_drawing_result(
       model$1,
       model$1.source,
       default_shape_slider,
-      push_drawing,
+      restart_drawing,
     );
     let model$2 = $[0];
     let draw_effect = $[1];
@@ -519,7 +550,25 @@ export function update(model, msg) {
       ),
     ];
   } else if (msg instanceof RestartAnimation) {
-    return [model, reset_clock()];
+    return [
+      new Model(
+        model.source,
+        model.code_open,
+        model.output,
+        model.shape_slider,
+        model.speed,
+        false,
+        model.drawings,
+        model.selected,
+        model.color_seed,
+      ),
+      $effect.from(
+        (_) => {
+          $render.set_speed(model.speed);
+          return $render.restart_clock();
+        },
+      ),
+    ];
   } else if (msg instanceof SelectDrawing) {
     let name = msg[0];
     if (name === "") {
@@ -562,6 +611,7 @@ export function update(model, msg) {
             model.paused,
             drawings,
             model.selected,
+            model.color_seed,
           );
           save_model_library(model$1);
           return [model$1, $effect.none()];
@@ -607,6 +657,7 @@ export function update(model, msg) {
         model.paused,
         model.drawings,
         model.selected,
+        model.color_seed,
       ),
       $effect.none(),
     ];
@@ -664,7 +715,7 @@ function view_controls(model) {
                   listPrepend(
                     $attr.attribute(
                       "title",
-                      "Reset shape and speed to defaults",
+                      "Reset shape and speed to defaults and replay the animation",
                     ),
                     listPrepend(
                       $event.on_click(Msg$ResetSliders$const),
@@ -939,15 +990,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      510,
+      542,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 15910,
-        end: 15959,
-        pattern_start: 15921,
-        pattern_end: 15926
+        start: 17196,
+        end: 17245,
+        pattern_start: 17207,
+        pattern_end: 17212
       }
     )
   }

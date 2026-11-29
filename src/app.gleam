@@ -64,6 +64,9 @@ pub type Model {
     drawings: List(#(String, String)),
     // Name of the drawing currently open in the editor.
     selected: String,
+    // RandomColorLine palette seed. Stable across shape slider, code edits,
+    // Restart, and Pause; Reset picks a new seed for a fresh palette.
+    color_seed: Int,
   )
 }
 
@@ -105,6 +108,8 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       paused: False,
       drawings: library.drawings,
       selected: library.selected,
+      // One random seed per page load; never bumped afterward.
+      color_seed: int.random(1_000_000_000),
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
@@ -119,11 +124,12 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
 fn run_source(
   shape_slider: Int,
   source: String,
+  color_seed: Int,
 ) -> Result(List(Path), #(String, Option(Int))) {
   case parser.parse_program(source, builtins.global_frame()) {
     Error(msg) -> Error(#(msg, errors.line_from_message(msg)))
     Ok(program) ->
-      case drawing.try_draw(shape_slider, program) {
+      case drawing.try_draw(shape_slider, program, color_seed) {
         Ok(paths) -> Ok(paths)
         Error(err) ->
           Error(#(errors.error_message(err), errors.error_line(err)))
@@ -137,7 +143,7 @@ fn apply_drawing_result(
   shape_slider: Int,
   on_ok: fn(List(Path)) -> Effect(Msg),
 ) -> #(Model, Effect(Msg)) {
-  case run_source(shape_slider, source) {
+  case run_source(shape_slider, source, model.color_seed) {
     Ok(paths) -> #(
       Model(..model, output: "", source: source, shape_slider: shape_slider),
       effect.batch([on_ok(paths), editor.clear_error()]),
@@ -245,6 +251,8 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         True -> #(Model(..model, paused: False), set_speed(model.speed))
       }
 
+    // Reset restores default sliders, picks a new RandomColorLine palette,
+    // redraws, and replays from the start.
     ResetSliders -> {
       let model =
         Model(
@@ -252,18 +260,29 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           shape_slider: default_shape_slider,
           speed: default_speed,
           paused: False,
+          color_seed: int.random(1_000_000_000),
         )
       let #(model, draw_effect) =
         apply_drawing_result(
           model,
           model.source,
           default_shape_slider,
-          push_drawing,
+          restart_drawing,
         )
       #(model, effect.batch([draw_effect, set_speed(default_speed)]))
     }
 
-    RestartAnimation -> #(model, reset_clock())
+    // Restart replays immediately (no need to press Play). Forward speed
+    // starts empty; negative speed starts from the finished full drawing.
+    // Apply speed before seeking so a paused reverse rate (canvas speed 0)
+    // still jumps to the end of the timeline.
+    RestartAnimation -> #(
+      Model(..model, paused: False),
+      effect.from(fn(_dispatch) {
+        render.set_speed(model.speed)
+        render.restart_clock()
+      }),
+    )
 
     SelectDrawing(name) ->
       case name {
@@ -323,6 +342,16 @@ fn push_drawing(paths: List(Path)) -> Effect(Msg) {
     let rendered =
       list.map(paths, fn(path) { render.render_path(path, path_color) })
     render.set_drawing(rendered)
+  })
+}
+
+/// Replace the drawing and jump the clock to 0 so the reveal plays again.
+fn restart_drawing(paths: List(Path)) -> Effect(Msg) {
+  effect.from(fn(_dispatch) {
+    let rendered =
+      list.map(paths, fn(path) { render.render_path(path, path_color) })
+    render.set_drawing(rendered)
+    render.reset_clock()
   })
 }
 
@@ -446,7 +475,10 @@ fn view_controls(model: Model) -> Element(Msg) {
       html.button(
         [
           attr.class("icon-btn"),
-          attr.attribute("title", "Reset shape and speed to defaults"),
+          attr.attribute(
+            "title",
+            "Reset shape and speed to defaults and replay the animation",
+          ),
           event.on_click(ResetSliders),
         ],
         [html.text("Reset")],

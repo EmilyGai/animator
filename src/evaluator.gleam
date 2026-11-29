@@ -33,6 +33,16 @@ pub const constructors: List(Constructor) = [
   #("Color", ["r", "g", "b"]),
   #("ColorLine", ["start", "end", "color"]),
   #("RandomColorLine", ["start", "end"]),
+  #("Circle", ["center", "radius"]),
+  #("Ellipse", ["center", "rx", "ry"]),
+  #("Triangle", ["a", "b", "c"]),
+  #("Rectangle", ["center", "width", "height"]),
+  #("RegularPolygon", ["center", "sides", "radius"]),
+  #("QuadraticCurve", ["x0", "x1", "scale", "samples"]),
+  #("CubicCurve", ["x0", "x1", "scale", "samples"]),
+  #("QuarticCurve", ["x0", "x1", "scale", "samples"]),
+  #("SinCurve", ["x0", "x1", "amplitude", "samples"]),
+  #("CosCurve", ["x0", "x1", "amplitude", "samples"]),
   #("Path", ["shape", "start", "end", "thickness"]),
 ]
 

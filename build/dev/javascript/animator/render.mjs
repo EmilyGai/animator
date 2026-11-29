@@ -1,20 +1,39 @@
 //# sourceMappingURL=render.mjs.map
 import * as $float from "../gleam_stdlib/gleam/float.mjs";
 import * as $int from "../gleam_stdlib/gleam/int.mjs";
+import * as $list from "../gleam_stdlib/gleam/list.mjs";
 import {
   setDrawing as set_drawing,
   setSpeed as set_speed,
   resetClock as reset_clock,
+  restartClock as restart_clock,
 } from "./canvas.mjs";
 import {
+  Empty as $Empty,
   List$Empty$const as $List$Empty$const,
   prepend as listPrepend,
   CustomType as $CustomType,
+  divideFloat,
 } from "./gleam.mjs";
+import { sin, cos, pi } from "./math_ffi.mjs";
 import * as $shape from "./shape.mjs";
-import { ColorLine, Line } from "./shape.mjs";
+import {
+  Circle,
+  ColorLine,
+  CosCurve,
+  CubicCurve,
+  Ellipse,
+  Line,
+  Point,
+  QuadraticCurve,
+  QuarticCurve,
+  Rectangle,
+  RegularPolygon,
+  SinCurve,
+  Triangle,
+} from "./shape.mjs";
 
-export { reset_clock, set_drawing, set_speed };
+export { reset_clock, restart_clock, set_drawing, set_speed };
 
 export class RenderPath extends $CustomType {
   constructor(points, thickness, color, start, end) {
@@ -40,6 +59,179 @@ export const RenderPath$RenderPath$3 = (value) => value.start;
 export const RenderPath$RenderPath$end = (value) => value.end;
 export const RenderPath$RenderPath$4 = (value) => value.end;
 
+function list_range_go(loop$lo, loop$hi, loop$acc) {
+  while (true) {
+    let lo = loop$lo;
+    let hi = loop$hi;
+    let acc = loop$acc;
+    let $ = hi < lo;
+    if ($) {
+      return $list.reverse(acc);
+    } else {
+      loop$lo = lo;
+      loop$hi = hi - 1;
+      loop$acc = listPrepend(hi, acc);
+    }
+  }
+}
+
+/**
+ * Inclusive integer range [lo, hi]. Empty when hi < lo.
+ * 
+ * @ignore
+ */
+function list_range(lo, hi) {
+  let $ = hi < lo;
+  if ($) {
+    return $List$Empty$const;
+  } else {
+    return list_range_go(lo, hi, $List$Empty$const);
+  }
+}
+
+function wave_points(x0, x1, amplitude, samples, use_sin) {
+  let _block;
+  let $ = samples < 2;
+  if ($) {
+    _block = 2;
+  } else {
+    _block = samples;
+  }
+  let n = _block;
+  let span = x1 - x0;
+  return $list.map(
+    list_range(0, n - 1),
+    (i) => {
+      let t = divideFloat($int.to_float(i), $int.to_float(n - 1));
+      let x = x0 + (span * t);
+      let angle = (t * 2.0) * pi();
+      let _block$1;
+      if (use_sin) {
+        _block$1 = amplitude * sin(angle);
+      } else {
+        _block$1 = amplitude * cos(angle);
+      }
+      let y = _block$1;
+      return new Point(x, y);
+    },
+  );
+}
+
+function stroked(points, path, color) {
+  return new RenderPath(points, path.thickness, color, path.start, path.end);
+}
+
+function pow_int(base, degree) {
+  if (degree === 2) {
+    return base * base;
+  } else if (degree === 3) {
+    return (base * base) * base;
+  } else if (degree === 4) {
+    let sq = base * base;
+    return sq * sq;
+  } else {
+    return base;
+  }
+}
+
+function poly_points(x0, x1, scale, samples, degree) {
+  let _block;
+  let $ = samples < 2;
+  if ($) {
+    _block = 2;
+  } else {
+    _block = samples;
+  }
+  let n = _block;
+  let _block$1;
+  let $1 = scale === 0.0;
+  if ($1) {
+    _block$1 = 1.0;
+  } else {
+    _block$1 = scale;
+  }
+  let s = _block$1;
+  return $list.map(
+    list_range(0, n - 1),
+    (i) => {
+      let t = divideFloat($int.to_float(i), $int.to_float(n - 1));
+      let x = x0 + ((x1 - x0) * t);
+      let y = divideFloat(pow_int(x, degree), s);
+      return new Point(x, y);
+    },
+  );
+}
+
+function close(points) {
+  if (points instanceof $Empty) {
+    return points;
+  } else {
+    let first = points.head;
+    return $list.append(points, listPrepend(first, $List$Empty$const));
+  }
+}
+
+function regular_polygon_points(center, sides, radius) {
+  let _block;
+  let $ = sides < 3;
+  if ($) {
+    _block = 3;
+  } else {
+    _block = sides;
+  }
+  let n = _block;
+  let pts = $list.map(
+    list_range(0, n - 1),
+    (i) => {
+      let t = (divideFloat(($int.to_float(i) * (2.0 * pi())), $int.to_float(n))) - (pi() / 2.0);
+      return new Point(
+        center.x + (radius * cos(t)),
+        center.y + (radius * sin(t)),
+      );
+    },
+  );
+  return close(pts);
+}
+
+function rectangle_points(center, width, height) {
+  let hw = width / 2.0;
+  let hh = height / 2.0;
+  return close(
+    listPrepend(
+      new Point(center.x - hw, center.y - hh),
+      listPrepend(
+        new Point(center.x + hw, center.y - hh),
+        listPrepend(
+          new Point(center.x + hw, center.y + hh),
+          listPrepend(
+            new Point(center.x - hw, center.y + hh),
+            $List$Empty$const,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function ellipse_points(center, rx, ry, samples) {
+  let _block;
+  let $ = samples < 3;
+  if ($) {
+    _block = 3;
+  } else {
+    _block = samples;
+  }
+  let n = _block;
+  let pts = $list.map(
+    list_range(0, n - 1),
+    (i) => {
+      let t = divideFloat(($int.to_float(i) * (2.0 * pi())), $int.to_float(n));
+      return new Point(center.x + (rx * cos(t)), center.y + (ry * sin(t)));
+    },
+  );
+  return close(pts);
+}
+
 function rgb_css(r, g, b) {
   return ((((("rgb(" + $int.to_string($float.round(r))) + ", ") + $int.to_string(
     $float.round(g),
@@ -58,7 +250,7 @@ export function render_path(path, default_color) {
       path.start,
       path.end,
     );
-  } else {
+  } else if ($ instanceof ColorLine) {
     let a = $.start;
     let b = $.end;
     let r = $.r;
@@ -70,6 +262,92 @@ export function render_path(path, default_color) {
       rgb_css(r, g, b_chan),
       path.start,
       path.end,
+    );
+  } else if ($ instanceof Circle) {
+    let center = $.center;
+    let radius = $.radius;
+    return stroked(
+      ellipse_points(center, radius, radius, 64),
+      path,
+      default_color,
+    );
+  } else if ($ instanceof Ellipse) {
+    let center = $.center;
+    let rx = $.rx;
+    let ry = $.ry;
+    return stroked(ellipse_points(center, rx, ry, 64), path, default_color);
+  } else if ($ instanceof Triangle) {
+    let a = $.a;
+    let b = $.b;
+    let c = $.c;
+    return stroked(
+      close(listPrepend(a, listPrepend(b, listPrepend(c, $List$Empty$const)))),
+      path,
+      default_color,
+    );
+  } else if ($ instanceof Rectangle) {
+    let center = $.center;
+    let width = $.width;
+    let height = $.height;
+    return stroked(rectangle_points(center, width, height), path, default_color);
+  } else if ($ instanceof RegularPolygon) {
+    let center = $.center;
+    let sides = $.sides;
+    let radius = $.radius;
+    return stroked(
+      regular_polygon_points(center, $float.round(sides), radius),
+      path,
+      default_color,
+    );
+  } else if ($ instanceof QuadraticCurve) {
+    let x0 = $.x0;
+    let x1 = $.x1;
+    let scale = $.scale;
+    let samples = $.samples;
+    return stroked(
+      poly_points(x0, x1, scale, $float.round(samples), 2),
+      path,
+      default_color,
+    );
+  } else if ($ instanceof CubicCurve) {
+    let x0 = $.x0;
+    let x1 = $.x1;
+    let scale = $.scale;
+    let samples = $.samples;
+    return stroked(
+      poly_points(x0, x1, scale, $float.round(samples), 3),
+      path,
+      default_color,
+    );
+  } else if ($ instanceof QuarticCurve) {
+    let x0 = $.x0;
+    let x1 = $.x1;
+    let scale = $.scale;
+    let samples = $.samples;
+    return stroked(
+      poly_points(x0, x1, scale, $float.round(samples), 4),
+      path,
+      default_color,
+    );
+  } else if ($ instanceof SinCurve) {
+    let x0 = $.x0;
+    let x1 = $.x1;
+    let amplitude = $.amplitude;
+    let samples = $.samples;
+    return stroked(
+      wave_points(x0, x1, amplitude, $float.round(samples), true),
+      path,
+      default_color,
+    );
+  } else {
+    let x0 = $.x0;
+    let x1 = $.x1;
+    let amplitude = $.amplitude;
+    let samples = $.samples;
+    return stroked(
+      wave_points(x0, x1, amplitude, $float.round(samples), false),
+      path,
+      default_color,
     );
   }
 }

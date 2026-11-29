@@ -17,20 +17,15 @@ fn fan(n: Int, start: Point) -> List(Path) {
 ",
   ),
   #(
-    "color_fan",
+    "color_lines",
     "fn draw(shape_slider: Int) -> List(Path) {
-  let n = 20 + shape_slider / 5
-  color_fan(n, Point(-200, -200))
-}
-
-fn color_fan(n: Int, start: Point) -> List(Path) {
-  case n > 0 {
-    True -> [
-      Path(RandomColorLine(start, Point(n * 10, 200)), 0, 30, 3),
-      ..color_fan(n - 1, start)
-    ]
-    False -> []
-  }
+  let n = 8 + shape_slider / 10
+  [
+    Path(ColorLine(Point(0 - n * 20, 0), Point(n * 20, 0), Color(220, 60, 60)), 0, 10, 4),
+    Path(ColorLine(Point(0, 0 - n * 20), Point(0, n * 20), Color(60, 140, 220)), 5, 15, 4),
+    Path(ColorLine(Point(0 - n * 14, 0 - n * 14), Point(n * 14, n * 14), Color(60, 180, 100)), 10, 20, 4),
+    Path(ColorLine(Point(0 - n * 14, n * 14), Point(n * 14, 0 - n * 14), Color(220, 160, 40)), 15, 25, 4),
+  ]
 }
 ",
   ),
@@ -108,6 +103,60 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
       ]
     }
   }
+}
+",
+  ),
+  #(
+    "circles",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let r = 40 + shape_slider * 2
+  [
+    Path(Circle(Point(0, 0), r), 0, 20, 3),
+    Path(Ellipse(Point(0, 0), r + 80, r / 2 + 20), 10, 30, 3),
+    Path(Circle(Point(0 - r, 0 - r / 2), 30 + shape_slider / 4), 20, 40, 2),
+  ]
+}
+",
+  ),
+  #(
+    "polygons",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let n = 3 + shape_slider / 20
+  let w = 220 + shape_slider
+  let h = 140 + shape_slider / 2
+  [
+    Path(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), 0, 15, 3),
+    Path(RegularPolygon(Point(0, 40), n, 120 + shape_slider), 10, 30, 3),
+    Path(Rectangle(Point(0, 20), w, h), 20, 40, 3),
+  ]
+}
+",
+  ),
+  #(
+    "polynomials",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let stretch = shape_slider
+  let quad = 180 + stretch * 2
+  let cube = 45000 + stretch * 800
+  let quart = 7000000 + stretch * 80000
+  [
+    Path(Line(Point(0 - 420, 0), Point(420, 0)), 0, 8, 1),
+    Path(Line(Point(0, 0 - 280), Point(0, 280)), 0, 8, 1),
+    Path(QuadraticCurve(0 - 280, 280, quad, 90), 5, 25, 3),
+    Path(CubicCurve(0 - 220, 220, cube, 100), 12, 35, 3),
+    Path(QuarticCurve(0 - 180, 180, quart, 100), 20, 45, 4),
+  ]
+}
+",
+  ),
+  #(
+    "waves",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let amp = 40 + shape_slider * 2
+  [
+    Path(SinCurve(0 - 400, 400, amp, 100), 0, 30, 3),
+    Path(CosCurve(0 - 400, 400, amp / 2 + 20, 100), 10, 40, 3),
+  ]
 }
 ",
   ),

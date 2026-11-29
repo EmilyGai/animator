@@ -11,6 +11,7 @@ import { MissingFunction, TypeError } from "./errors.mjs";
 import {
   Ok,
   Error,
+  toList,
   Empty as $Empty,
   List$Empty$const as $List$Empty$const,
   prepend as listPrepend,
@@ -323,64 +324,129 @@ export const Pattern$PList$1 = (value) => value.rest;
 /**
  * Rather than supporting new types, this interpreter uses a fixed set.
  */
-export const constructors = /* @__PURE__ */ listPrepend(
+export const constructors = /* @__PURE__ */ toList([
   [
     "Point",
     /* @__PURE__ */ listPrepend("x", listPrepend("y", $List$Empty$const)),
   ],
-  listPrepend(
-    [
-      "Line",
-      /* @__PURE__ */ listPrepend(
-        "start",
-        listPrepend("end", $List$Empty$const),
-      ),
-    ],
-    listPrepend(
-      [
-        "Color",
-        /* @__PURE__ */ listPrepend(
-          "r",
-          listPrepend("g", listPrepend("b", $List$Empty$const)),
-        ),
-      ],
+  [
+    "Line",
+    /* @__PURE__ */ listPrepend("start", listPrepend("end", $List$Empty$const)),
+  ],
+  [
+    "Color",
+    /* @__PURE__ */ listPrepend(
+      "r",
+      listPrepend("g", listPrepend("b", $List$Empty$const)),
+    ),
+  ],
+  [
+    "ColorLine",
+    /* @__PURE__ */ listPrepend(
+      "start",
+      listPrepend("end", listPrepend("color", $List$Empty$const)),
+    ),
+  ],
+  [
+    "RandomColorLine",
+    /* @__PURE__ */ listPrepend("start", listPrepend("end", $List$Empty$const)),
+  ],
+  [
+    "Circle",
+    /* @__PURE__ */ listPrepend(
+      "center",
+      listPrepend("radius", $List$Empty$const),
+    ),
+  ],
+  [
+    "Ellipse",
+    /* @__PURE__ */ listPrepend(
+      "center",
+      listPrepend("rx", listPrepend("ry", $List$Empty$const)),
+    ),
+  ],
+  [
+    "Triangle",
+    /* @__PURE__ */ listPrepend(
+      "a",
+      listPrepend("b", listPrepend("c", $List$Empty$const)),
+    ),
+  ],
+  [
+    "Rectangle",
+    /* @__PURE__ */ listPrepend(
+      "center",
+      listPrepend("width", listPrepend("height", $List$Empty$const)),
+    ),
+  ],
+  [
+    "RegularPolygon",
+    /* @__PURE__ */ listPrepend(
+      "center",
+      listPrepend("sides", listPrepend("radius", $List$Empty$const)),
+    ),
+  ],
+  [
+    "QuadraticCurve",
+    /* @__PURE__ */ listPrepend(
+      "x0",
       listPrepend(
-        [
-          "ColorLine",
-          /* @__PURE__ */ listPrepend(
-            "start",
-            listPrepend("end", listPrepend("color", $List$Empty$const)),
-          ),
-        ],
-        listPrepend(
-          [
-            "RandomColorLine",
-            /* @__PURE__ */ listPrepend(
-              "start",
-              listPrepend("end", $List$Empty$const),
-            ),
-          ],
-          listPrepend(
-            [
-              "Path",
-              /* @__PURE__ */ listPrepend(
-                "shape",
-                listPrepend(
-                  "start",
-                  listPrepend(
-                    "end",
-                    listPrepend("thickness", $List$Empty$const),
-                  ),
-                ),
-              ),
-            ],
-            $List$Empty$const,
-          ),
-        ),
+        "x1",
+        listPrepend("scale", listPrepend("samples", $List$Empty$const)),
       ),
     ),
-  ),
-);
+  ],
+  [
+    "CubicCurve",
+    /* @__PURE__ */ listPrepend(
+      "x0",
+      listPrepend(
+        "x1",
+        listPrepend("scale", listPrepend("samples", $List$Empty$const)),
+      ),
+    ),
+  ],
+  [
+    "QuarticCurve",
+    /* @__PURE__ */ listPrepend(
+      "x0",
+      listPrepend(
+        "x1",
+        listPrepend("scale", listPrepend("samples", $List$Empty$const)),
+      ),
+    ),
+  ],
+  [
+    "SinCurve",
+    /* @__PURE__ */ listPrepend(
+      "x0",
+      listPrepend(
+        "x1",
+        listPrepend("amplitude", listPrepend("samples", $List$Empty$const)),
+      ),
+    ),
+  ],
+  [
+    "CosCurve",
+    /* @__PURE__ */ listPrepend(
+      "x0",
+      listPrepend(
+        "x1",
+        listPrepend("amplitude", listPrepend("samples", $List$Empty$const)),
+      ),
+    ),
+  ],
+  [
+    "Path",
+    /* @__PURE__ */ listPrepend(
+      "shape",
+      listPrepend(
+        "start",
+        listPrepend("end", listPrepend("thickness", $List$Empty$const)),
+      ),
+    ),
+  ],
+]);
 
 /**
  * A short description for error messages that omits list or record contents.

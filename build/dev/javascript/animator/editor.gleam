@@ -108,7 +108,47 @@ fn functions() -> List(RefEntry) {
     ),
     RefEntry(
       "RandomColorLine(start: Point, end: Point)",
-      "a straight line in a fresh random color each time draw runs",
+      "a straight line in a random color that stays put across redraws",
+    ),
+    RefEntry(
+      "Circle(center: Point, radius: Int)",
+      "a circle outline centred at `center`",
+    ),
+    RefEntry(
+      "Ellipse(center: Point, rx: Int, ry: Int)",
+      "an ellipse; `rx` and `ry` are the horizontal and vertical semi-axes",
+    ),
+    RefEntry(
+      "Triangle(a: Point, b: Point, c: Point)",
+      "a triangle through three corners",
+    ),
+    RefEntry(
+      "Rectangle(center: Point, width: Int, height: Int)",
+      "an axis-aligned rectangle centred at `center`",
+    ),
+    RefEntry(
+      "RegularPolygon(center: Point, sides: Int, radius: Int)",
+      "a regular polygon with at least 3 sides",
+    ),
+    RefEntry(
+      "QuadraticCurve(x0: Int, x1: Int, scale: Int, samples: Int)",
+      "samples of y = x^2 / scale between x0 and x1",
+    ),
+    RefEntry(
+      "CubicCurve(x0: Int, x1: Int, scale: Int, samples: Int)",
+      "samples of y = x^3 / scale between x0 and x1",
+    ),
+    RefEntry(
+      "QuarticCurve(x0: Int, x1: Int, scale: Int, samples: Int)",
+      "samples of y = x^4 / scale between x0 and x1",
+    ),
+    RefEntry(
+      "SinCurve(x0: Int, x1: Int, amplitude: Int, samples: Int)",
+      "one period of a sine wave from x0 to x1",
+    ),
+    RefEntry(
+      "CosCurve(x0: Int, x1: Int, amplitude: Int, samples: Int)",
+      "one period of a cosine wave from x0 to x1",
     ),
     RefEntry(
       "Path(shape, start: Int, end: Int, thickness: Int)",

@@ -56,8 +56,227 @@ export const Shape$ColorLine$3 = (value) => value.g;
 export const Shape$ColorLine$b = (value) => value.b;
 export const Shape$ColorLine$4 = (value) => value.b;
 
-export const Shape$end = (value) => value.end;
-export const Shape$start = (value) => value.start;
+/**
+ * Circle centred at `center` with the given radius.
+ */
+export class Circle extends $CustomType {
+  constructor(center, radius) {
+    super();
+    this.center = center;
+    this.radius = radius;
+  }
+}
+export const Shape$Circle = (center, radius) => new Circle(center, radius);
+export const Shape$isCircle = (value) => value instanceof Circle;
+export const Shape$Circle$center = (value) => value.center;
+export const Shape$Circle$0 = (value) => value.center;
+export const Shape$Circle$radius = (value) => value.radius;
+export const Shape$Circle$1 = (value) => value.radius;
+
+/**
+ * Ellipse with horizontal radius `rx` and vertical radius `ry` (semi-axes).
+ */
+export class Ellipse extends $CustomType {
+  constructor(center, rx, ry) {
+    super();
+    this.center = center;
+    this.rx = rx;
+    this.ry = ry;
+  }
+}
+export const Shape$Ellipse = (center, rx, ry) => new Ellipse(center, rx, ry);
+export const Shape$isEllipse = (value) => value instanceof Ellipse;
+export const Shape$Ellipse$center = (value) => value.center;
+export const Shape$Ellipse$0 = (value) => value.center;
+export const Shape$Ellipse$rx = (value) => value.rx;
+export const Shape$Ellipse$1 = (value) => value.rx;
+export const Shape$Ellipse$ry = (value) => value.ry;
+export const Shape$Ellipse$2 = (value) => value.ry;
+
+/**
+ * Triangle through three corner points.
+ */
+export class Triangle extends $CustomType {
+  constructor(a, b, c) {
+    super();
+    this.a = a;
+    this.b = b;
+    this.c = c;
+  }
+}
+export const Shape$Triangle = (a, b, c) => new Triangle(a, b, c);
+export const Shape$isTriangle = (value) => value instanceof Triangle;
+export const Shape$Triangle$a = (value) => value.a;
+export const Shape$Triangle$0 = (value) => value.a;
+export const Shape$Triangle$b = (value) => value.b;
+export const Shape$Triangle$1 = (value) => value.b;
+export const Shape$Triangle$c = (value) => value.c;
+export const Shape$Triangle$2 = (value) => value.c;
+
+/**
+ * Axis-aligned rectangle centred at `center`.
+ */
+export class Rectangle extends $CustomType {
+  constructor(center, width, height) {
+    super();
+    this.center = center;
+    this.width = width;
+    this.height = height;
+  }
+}
+export const Shape$Rectangle = (center, width, height) =>
+  new Rectangle(center, width, height);
+export const Shape$isRectangle = (value) => value instanceof Rectangle;
+export const Shape$Rectangle$center = (value) => value.center;
+export const Shape$Rectangle$0 = (value) => value.center;
+export const Shape$Rectangle$width = (value) => value.width;
+export const Shape$Rectangle$1 = (value) => value.width;
+export const Shape$Rectangle$height = (value) => value.height;
+export const Shape$Rectangle$2 = (value) => value.height;
+
+/**
+ * Regular n-gon centred at `center` with the given outer radius.
+ */
+export class RegularPolygon extends $CustomType {
+  constructor(center, sides, radius) {
+    super();
+    this.center = center;
+    this.sides = sides;
+    this.radius = radius;
+  }
+}
+export const Shape$RegularPolygon = (center, sides, radius) =>
+  new RegularPolygon(center, sides, radius);
+export const Shape$isRegularPolygon = (value) =>
+  value instanceof RegularPolygon;
+export const Shape$RegularPolygon$center = (value) => value.center;
+export const Shape$RegularPolygon$0 = (value) => value.center;
+export const Shape$RegularPolygon$sides = (value) => value.sides;
+export const Shape$RegularPolygon$1 = (value) => value.sides;
+export const Shape$RegularPolygon$radius = (value) => value.radius;
+export const Shape$RegularPolygon$2 = (value) => value.radius;
+
+/**
+ * Samples of y = (x^2) / scale between x0 and x1 (inclusive).
+ */
+export class QuadraticCurve extends $CustomType {
+  constructor(x0, x1, scale, samples) {
+    super();
+    this.x0 = x0;
+    this.x1 = x1;
+    this.scale = scale;
+    this.samples = samples;
+  }
+}
+export const Shape$QuadraticCurve = (x0, x1, scale, samples) =>
+  new QuadraticCurve(x0, x1, scale, samples);
+export const Shape$isQuadraticCurve = (value) =>
+  value instanceof QuadraticCurve;
+export const Shape$QuadraticCurve$x0 = (value) => value.x0;
+export const Shape$QuadraticCurve$0 = (value) => value.x0;
+export const Shape$QuadraticCurve$x1 = (value) => value.x1;
+export const Shape$QuadraticCurve$1 = (value) => value.x1;
+export const Shape$QuadraticCurve$scale = (value) => value.scale;
+export const Shape$QuadraticCurve$2 = (value) => value.scale;
+export const Shape$QuadraticCurve$samples = (value) => value.samples;
+export const Shape$QuadraticCurve$3 = (value) => value.samples;
+
+/**
+ * Samples of y = (x^3) / scale between x0 and x1 (inclusive).
+ */
+export class CubicCurve extends $CustomType {
+  constructor(x0, x1, scale, samples) {
+    super();
+    this.x0 = x0;
+    this.x1 = x1;
+    this.scale = scale;
+    this.samples = samples;
+  }
+}
+export const Shape$CubicCurve = (x0, x1, scale, samples) =>
+  new CubicCurve(x0, x1, scale, samples);
+export const Shape$isCubicCurve = (value) => value instanceof CubicCurve;
+export const Shape$CubicCurve$x0 = (value) => value.x0;
+export const Shape$CubicCurve$0 = (value) => value.x0;
+export const Shape$CubicCurve$x1 = (value) => value.x1;
+export const Shape$CubicCurve$1 = (value) => value.x1;
+export const Shape$CubicCurve$scale = (value) => value.scale;
+export const Shape$CubicCurve$2 = (value) => value.scale;
+export const Shape$CubicCurve$samples = (value) => value.samples;
+export const Shape$CubicCurve$3 = (value) => value.samples;
+
+/**
+ * Samples of y = (x^4) / scale between x0 and x1 (inclusive).
+ */
+export class QuarticCurve extends $CustomType {
+  constructor(x0, x1, scale, samples) {
+    super();
+    this.x0 = x0;
+    this.x1 = x1;
+    this.scale = scale;
+    this.samples = samples;
+  }
+}
+export const Shape$QuarticCurve = (x0, x1, scale, samples) =>
+  new QuarticCurve(x0, x1, scale, samples);
+export const Shape$isQuarticCurve = (value) => value instanceof QuarticCurve;
+export const Shape$QuarticCurve$x0 = (value) => value.x0;
+export const Shape$QuarticCurve$0 = (value) => value.x0;
+export const Shape$QuarticCurve$x1 = (value) => value.x1;
+export const Shape$QuarticCurve$1 = (value) => value.x1;
+export const Shape$QuarticCurve$scale = (value) => value.scale;
+export const Shape$QuarticCurve$2 = (value) => value.scale;
+export const Shape$QuarticCurve$samples = (value) => value.samples;
+export const Shape$QuarticCurve$3 = (value) => value.samples;
+
+/**
+ * Samples of y = amplitude * sin(2π * (x - x0) / (x1 - x0) * turns-ish);
+ * here one full period spans [x0, x1].
+ */
+export class SinCurve extends $CustomType {
+  constructor(x0, x1, amplitude, samples) {
+    super();
+    this.x0 = x0;
+    this.x1 = x1;
+    this.amplitude = amplitude;
+    this.samples = samples;
+  }
+}
+export const Shape$SinCurve = (x0, x1, amplitude, samples) =>
+  new SinCurve(x0, x1, amplitude, samples);
+export const Shape$isSinCurve = (value) => value instanceof SinCurve;
+export const Shape$SinCurve$x0 = (value) => value.x0;
+export const Shape$SinCurve$0 = (value) => value.x0;
+export const Shape$SinCurve$x1 = (value) => value.x1;
+export const Shape$SinCurve$1 = (value) => value.x1;
+export const Shape$SinCurve$amplitude = (value) => value.amplitude;
+export const Shape$SinCurve$2 = (value) => value.amplitude;
+export const Shape$SinCurve$samples = (value) => value.samples;
+export const Shape$SinCurve$3 = (value) => value.samples;
+
+/**
+ * Same as SinCurve but with cos.
+ */
+export class CosCurve extends $CustomType {
+  constructor(x0, x1, amplitude, samples) {
+    super();
+    this.x0 = x0;
+    this.x1 = x1;
+    this.amplitude = amplitude;
+    this.samples = samples;
+  }
+}
+export const Shape$CosCurve = (x0, x1, amplitude, samples) =>
+  new CosCurve(x0, x1, amplitude, samples);
+export const Shape$isCosCurve = (value) => value instanceof CosCurve;
+export const Shape$CosCurve$x0 = (value) => value.x0;
+export const Shape$CosCurve$0 = (value) => value.x0;
+export const Shape$CosCurve$x1 = (value) => value.x1;
+export const Shape$CosCurve$1 = (value) => value.x1;
+export const Shape$CosCurve$amplitude = (value) => value.amplitude;
+export const Shape$CosCurve$2 = (value) => value.amplitude;
+export const Shape$CosCurve$samples = (value) => value.samples;
+export const Shape$CosCurve$3 = (value) => value.samples;
 
 export class Path extends $CustomType {
   constructor(shape, start, end, thickness) {

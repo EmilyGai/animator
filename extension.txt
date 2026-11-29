@@ -6,13 +6,11 @@ After, you can combine the pages into one greetings card and send it to an email
 only when clicking the restart button or rerendering the drawing because of a change in code 
 will change the randomized colors on the canvas
 
-2. 
-
-add different shapes like circles(you can change the radius, semimajor and semiminor axis), 
-polynomials (), sin/cos curves, polygons/triangles 
+2. add different shapes like circles(user can change the radius, semimajor and semiminor axis), 
+polynomials (x^3), sin/cos curves(render in the same animation canvas), polygons/triangles/rectangle (render in same canvas)
 into the default drawings drop down list
 
-3. fill in the shapes if it's a line/
+3. fill in the shapes if it's a line.
 can change the background of the animation canvas, which goes underneath all the drawings/canvas additions
 When filling the shape with a color/random color, do not rerender the color inside the shape. 
 the assigned color can either be an outline or fill of the shape

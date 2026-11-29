@@ -2,7 +2,12 @@
 
 import gleam/float
 import gleam/int
-import shape.{type Path, type Point, ColorLine, Line}
+import gleam/list
+import shape.{
+  type Path, type Point, Circle, ColorLine, CosCurve, CubicCurve, Ellipse, Line,
+  Point, QuadraticCurve, QuarticCurve, Rectangle, RegularPolygon, SinCurve,
+  Triangle,
+}
 
 /// One path as canvas.mjs setDrawing consumes it (field by field): the
 /// polyline, stroke colour/width, and the start and end times (in tenths of a second)
@@ -39,6 +44,21 @@ pub fn set_speed(rate: Float) -> Nil
 @external(javascript, "./canvas.mjs", "resetClock")
 pub fn reset_clock() -> Nil
 
+/// Restart for the current speed: clock 0 when playing forward, or the
+/// finished drawing (end of the timeline) when speed is negative so reverse
+/// playback rewinds from a complete image.
+@external(javascript, "./canvas.mjs", "restartClock")
+pub fn restart_clock() -> Nil
+
+@external(javascript, "./math_ffi.mjs", "sin")
+fn sin(x: Float) -> Float
+
+@external(javascript, "./math_ffi.mjs", "cos")
+fn cos(x: Float) -> Float
+
+@external(javascript, "./math_ffi.mjs", "pi")
+fn pi() -> Float
+
 pub fn render_path(path: Path, default_color: String) -> RenderPath {
   case path.shape {
     Line(a, b) ->
@@ -51,7 +71,62 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
         path.start,
         path.end,
       )
+    Circle(center, radius) ->
+      stroked(
+        ellipse_points(center, radius, radius, 64),
+        path,
+        default_color,
+      )
+    Ellipse(center, rx, ry) ->
+      stroked(ellipse_points(center, rx, ry, 64), path, default_color)
+    Triangle(a, b, c) -> stroked(close([a, b, c]), path, default_color)
+    Rectangle(center, width, height) ->
+      stroked(rectangle_points(center, width, height), path, default_color)
+    RegularPolygon(center, sides, radius) ->
+      stroked(
+        regular_polygon_points(center, float.round(sides), radius),
+        path,
+        default_color,
+      )
+    QuadraticCurve(x0, x1, scale, samples) ->
+      stroked(
+        poly_points(x0, x1, scale, float.round(samples), 2),
+        path,
+        default_color,
+      )
+    CubicCurve(x0, x1, scale, samples) ->
+      stroked(
+        poly_points(x0, x1, scale, float.round(samples), 3),
+        path,
+        default_color,
+      )
+    QuarticCurve(x0, x1, scale, samples) ->
+      stroked(
+        poly_points(x0, x1, scale, float.round(samples), 4),
+        path,
+        default_color,
+      )
+    SinCurve(x0, x1, amplitude, samples) ->
+      stroked(
+        wave_points(x0, x1, amplitude, float.round(samples), True),
+        path,
+        default_color,
+      )
+    CosCurve(x0, x1, amplitude, samples) ->
+      stroked(
+        wave_points(x0, x1, amplitude, float.round(samples), False),
+        path,
+        default_color,
+      )
   }
+}
+
+fn stroked(
+  points: List(Point),
+  path: Path,
+  color: String,
+) -> RenderPath {
+  RenderPath(points, path.thickness, color, path.start, path.end)
 }
 
 fn rgb_css(r: Float, g: Float, b: Float) -> String {
@@ -62,4 +137,134 @@ fn rgb_css(r: Float, g: Float, b: Float) -> String {
   <> ", "
   <> int.to_string(float.round(b))
   <> ")"
+}
+
+fn close(points: List(Point)) -> List(Point) {
+  case points {
+    [first, ..] -> list.append(points, [first])
+    [] -> []
+  }
+}
+
+fn ellipse_points(
+  center: Point,
+  rx: Float,
+  ry: Float,
+  samples: Int,
+) -> List(Point) {
+  let n = case samples < 3 {
+    True -> 3
+    False -> samples
+  }
+  let pts =
+    list.map(list_range(0, n - 1), fn(i) {
+      let t = int.to_float(i) *. { 2.0 *. pi() } /. int.to_float(n)
+      Point(center.x +. rx *. cos(t), center.y +. ry *. sin(t))
+    })
+  close(pts)
+}
+
+fn rectangle_points(center: Point, width: Float, height: Float) -> List(Point) {
+  let hw = width /. 2.0
+  let hh = height /. 2.0
+  close([
+    Point(center.x -. hw, center.y -. hh),
+    Point(center.x +. hw, center.y -. hh),
+    Point(center.x +. hw, center.y +. hh),
+    Point(center.x -. hw, center.y +. hh),
+  ])
+}
+
+fn regular_polygon_points(
+  center: Point,
+  sides: Int,
+  radius: Float,
+) -> List(Point) {
+  let n = case sides < 3 {
+    True -> 3
+    False -> sides
+  }
+  let pts =
+    list.map(list_range(0, n - 1), fn(i) {
+      // Start at the top of the canvas (negative y is up visually? y grows down,
+      // so -pi/2 points upward on screen).
+      let t =
+        int.to_float(i) *. { 2.0 *. pi() } /. int.to_float(n) -. { pi() /. 2.0 }
+      Point(center.x +. radius *. cos(t), center.y +. radius *. sin(t))
+    })
+  close(pts)
+}
+
+fn poly_points(
+  x0: Float,
+  x1: Float,
+  scale: Float,
+  samples: Int,
+  degree: Int,
+) -> List(Point) {
+  let n = case samples < 2 {
+    True -> 2
+    False -> samples
+  }
+  let s = case scale == 0.0 {
+    True -> 1.0
+    False -> scale
+  }
+  list.map(list_range(0, n - 1), fn(i) {
+    let t = int.to_float(i) /. int.to_float(n - 1)
+    let x = x0 +. { x1 -. x0 } *. t
+    let y = { pow_int(x, degree) } /. s
+    Point(x, y)
+  })
+}
+
+fn pow_int(base: Float, degree: Int) -> Float {
+  case degree {
+    2 -> base *. base
+    3 -> base *. base *. base
+    4 -> {
+      let sq = base *. base
+      sq *. sq
+    }
+    _ -> base
+  }
+}
+
+fn wave_points(
+  x0: Float,
+  x1: Float,
+  amplitude: Float,
+  samples: Int,
+  use_sin: Bool,
+) -> List(Point) {
+  let n = case samples < 2 {
+    True -> 2
+    False -> samples
+  }
+  let span = x1 -. x0
+  list.map(list_range(0, n - 1), fn(i) {
+    let t = int.to_float(i) /. int.to_float(n - 1)
+    let x = x0 +. span *. t
+    let angle = t *. 2.0 *. pi()
+    let y = case use_sin {
+      True -> amplitude *. sin(angle)
+      False -> amplitude *. cos(angle)
+    }
+    Point(x, y)
+  })
+}
+
+/// Inclusive integer range [lo, hi]. Empty when hi < lo.
+fn list_range(lo: Int, hi: Int) -> List(Int) {
+  case hi < lo {
+    True -> []
+    False -> list_range_go(lo, hi, [])
+  }
+}
+
+fn list_range_go(lo: Int, hi: Int, acc: List(Int)) -> List(Int) {
+  case hi < lo {
+    True -> list.reverse(acc)
+    False -> list_range_go(lo, hi - 1, [hi, ..acc])
+  }
 }

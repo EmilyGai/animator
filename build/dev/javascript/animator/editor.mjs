@@ -11,6 +11,7 @@ import {
   clearEditorError as do_clear_error,
 } from "./editor_ffi.mjs";
 import {
+  toList,
   List$Empty$const as $List$Empty$const,
   prepend as listPrepend,
   CustomType as $CustomType,
@@ -130,52 +131,77 @@ function ref_group(title, entries) {
 }
 
 function functions() {
-  return listPrepend(
+  return toList([
     new RefEntry(
       "random(min: Int, max: Int) -> Int",
       "a random int in [min, max)",
     ),
-    listPrepend(
-      new RefEntry("abs(n: Int) -> Int", "the absolute value of `n`"),
-      listPrepend(
-        new RefEntry(
-          "Point(x: Int, y: Int)",
-          "a point on the canvas: (0, 0) is the center, x and y run from -500 to 500, and y grows downward",
-        ),
-        listPrepend(
-          new RefEntry(
-            "Line(start: Point, end: Point)",
-            "a straight-line shape (default color)",
-          ),
-          listPrepend(
-            new RefEntry(
-              "Color(r: Int, g: Int, b: Int)",
-              "an RGB color; each channel is in [0, 255]",
-            ),
-            listPrepend(
-              new RefEntry(
-                "ColorLine(start: Point, end: Point, color: Color)",
-                "a straight line stroked in that color",
-              ),
-              listPrepend(
-                new RefEntry(
-                  "RandomColorLine(start: Point, end: Point)",
-                  "a straight line in a fresh random color each time draw runs",
-                ),
-                listPrepend(
-                  new RefEntry(
-                    "Path(shape, start: Int, end: Int, thickness: Int)",
-                    "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
-                  ),
-                  $List$Empty$const,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    new RefEntry("abs(n: Int) -> Int", "the absolute value of `n`"),
+    new RefEntry(
+      "Point(x: Int, y: Int)",
+      "a point on the canvas: (0, 0) is the center, x and y run from -500 to 500, and y grows downward",
     ),
-  );
+    new RefEntry(
+      "Line(start: Point, end: Point)",
+      "a straight-line shape (default color)",
+    ),
+    new RefEntry(
+      "Color(r: Int, g: Int, b: Int)",
+      "an RGB color; each channel is in [0, 255]",
+    ),
+    new RefEntry(
+      "ColorLine(start: Point, end: Point, color: Color)",
+      "a straight line stroked in that color",
+    ),
+    new RefEntry(
+      "RandomColorLine(start: Point, end: Point)",
+      "a straight line in a random color that stays put across redraws",
+    ),
+    new RefEntry(
+      "Circle(center: Point, radius: Int)",
+      "a circle outline centred at `center`",
+    ),
+    new RefEntry(
+      "Ellipse(center: Point, rx: Int, ry: Int)",
+      "an ellipse; `rx` and `ry` are the horizontal and vertical semi-axes",
+    ),
+    new RefEntry(
+      "Triangle(a: Point, b: Point, c: Point)",
+      "a triangle through three corners",
+    ),
+    new RefEntry(
+      "Rectangle(center: Point, width: Int, height: Int)",
+      "an axis-aligned rectangle centred at `center`",
+    ),
+    new RefEntry(
+      "RegularPolygon(center: Point, sides: Int, radius: Int)",
+      "a regular polygon with at least 3 sides",
+    ),
+    new RefEntry(
+      "QuadraticCurve(x0: Int, x1: Int, scale: Int, samples: Int)",
+      "samples of y = x^2 / scale between x0 and x1",
+    ),
+    new RefEntry(
+      "CubicCurve(x0: Int, x1: Int, scale: Int, samples: Int)",
+      "samples of y = x^3 / scale between x0 and x1",
+    ),
+    new RefEntry(
+      "QuarticCurve(x0: Int, x1: Int, scale: Int, samples: Int)",
+      "samples of y = x^4 / scale between x0 and x1",
+    ),
+    new RefEntry(
+      "SinCurve(x0: Int, x1: Int, amplitude: Int, samples: Int)",
+      "one period of a sine wave from x0 to x1",
+    ),
+    new RefEntry(
+      "CosCurve(x0: Int, x1: Int, amplitude: Int, samples: Int)",
+      "one period of a cosine wave from x0 to x1",
+    ),
+    new RefEntry(
+      "Path(shape, start: Int, end: Int, thickness: Int)",
+      "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
+    ),
+  ]);
 }
 
 function inputs() {

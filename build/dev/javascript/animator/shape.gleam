@@ -13,6 +13,27 @@ pub type Shape {
   Line(start: Point, end: Point)
   /// Straight segment with an explicit RGB color (channels in [0, 255]).
   ColorLine(start: Point, end: Point, r: Float, g: Float, b: Float)
+  /// Circle centred at `center` with the given radius.
+  Circle(center: Point, radius: Float)
+  /// Ellipse with horizontal radius `rx` and vertical radius `ry` (semi-axes).
+  Ellipse(center: Point, rx: Float, ry: Float)
+  /// Triangle through three corner points.
+  Triangle(a: Point, b: Point, c: Point)
+  /// Axis-aligned rectangle centred at `center`.
+  Rectangle(center: Point, width: Float, height: Float)
+  /// Regular n-gon centred at `center` with the given outer radius.
+  RegularPolygon(center: Point, sides: Float, radius: Float)
+  /// Samples of y = (x^2) / scale between x0 and x1 (inclusive).
+  QuadraticCurve(x0: Float, x1: Float, scale: Float, samples: Float)
+  /// Samples of y = (x^3) / scale between x0 and x1 (inclusive).
+  CubicCurve(x0: Float, x1: Float, scale: Float, samples: Float)
+  /// Samples of y = (x^4) / scale between x0 and x1 (inclusive).
+  QuarticCurve(x0: Float, x1: Float, scale: Float, samples: Float)
+  /// Samples of y = amplitude * sin(2π * (x - x0) / (x1 - x0) * turns-ish);
+  /// here one full period spans [x0, x1].
+  SinCurve(x0: Float, x1: Float, amplitude: Float, samples: Float)
+  /// Same as SinCurve but with cos.
+  CosCurve(x0: Float, x1: Float, amplitude: Float, samples: Float)
 }
 
 pub type Path {
