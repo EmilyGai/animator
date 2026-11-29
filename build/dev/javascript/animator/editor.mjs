@@ -145,14 +145,32 @@ function functions() {
         listPrepend(
           new RefEntry(
             "Line(start: Point, end: Point)",
-            "a straight-line shape",
+            "a straight-line shape (default color)",
           ),
           listPrepend(
             new RefEntry(
-              "Path(shape, start: Int, end: Int, thickness: Int)",
-              "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
+              "Color(r: Int, g: Int, b: Int)",
+              "an RGB color; each channel is in [0, 255]",
             ),
-            $List$Empty$const,
+            listPrepend(
+              new RefEntry(
+                "ColorLine(start: Point, end: Point, color: Color)",
+                "a straight line stroked in that color",
+              ),
+              listPrepend(
+                new RefEntry(
+                  "RandomColorLine(start: Point, end: Point)",
+                  "a straight line in a fresh random color each time draw runs",
+                ),
+                listPrepend(
+                  new RefEntry(
+                    "Path(shape, start: Int, end: Int, thickness: Int)",
+                    "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",
+                  ),
+                  $List$Empty$const,
+                ),
+              ),
+            ),
           ),
         ),
       ),

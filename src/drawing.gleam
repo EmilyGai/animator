@@ -9,7 +9,7 @@ import gleam/int
 import gleam/list
 import gleam/result
 import limits
-import shape.{type Path, type Point, type Shape, Line, Path, Point}
+import shape.{type Path, type Point, type Shape, ColorLine, Line, Path, Point}
 
 /// Call the program's draw function on shape_slider, returning its list of
 /// paths or the evaluation error, so the app can show failures.
@@ -53,6 +53,25 @@ fn to_shape(v: Value) -> Result(Shape, EvalError) {
       use b <- result.try(to_point(end))
       Ok(Line(a, b))
     }
+    VData("ColorLine", [start, end, color]) -> {
+      use a <- result.try(to_point(start))
+      use c <- result.try(to_point(end))
+      use #(r, g, blue) <- result.try(to_rgb(color))
+      Ok(ColorLine(a, c, r, g, blue))
+    }
+    // Roll a fresh RGB once per draw() so each RandomColorLine is a new color
+    // until the code or shape slider re-runs.
+    VData("RandomColorLine", [start, end]) -> {
+      use a <- result.try(to_point(start))
+      use c <- result.try(to_point(end))
+      Ok(ColorLine(
+        a,
+        c,
+        int.to_float(int.random(256)),
+        int.to_float(int.random(256)),
+        int.to_float(int.random(256)),
+      ))
+    }
     _ -> Error(BadDrawing("a Path's shape must be a recognized shape"))
   }
 }
@@ -62,5 +81,28 @@ fn to_point(v: Value) -> Result(Point, EvalError) {
     VData("Point", [VInt(x), VInt(y)]) ->
       Ok(Point(int.to_float(x), int.to_float(y)))
     _ -> Error(BadDrawing("expected a Point"))
+  }
+}
+
+fn to_rgb(v: Value) -> Result(#(Float, Float, Float), EvalError) {
+  case v {
+    VData("Color", [VInt(r), VInt(g), VInt(b)]) ->
+      Ok(#(
+        int.to_float(clamp_byte(r)),
+        int.to_float(clamp_byte(g)),
+        int.to_float(clamp_byte(b)),
+      ))
+    _ -> Error(BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"))
+  }
+}
+
+fn clamp_byte(n: Int) -> Int {
+  case n < 0 {
+    True -> 0
+    False ->
+      case n > 255 {
+        True -> 255
+        False -> n
+      }
   }
 }

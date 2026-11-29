@@ -15,7 +15,7 @@ import {
 } from "./gleam.mjs";
 import * as $limits from "./limits.mjs";
 import * as $shape from "./shape.mjs";
-import { Line, Path, Point } from "./shape.mjs";
+import { ColorLine, Line, Path, Point } from "./shape.mjs";
 
 function to_point(v) {
   if (v instanceof VData) {
@@ -49,6 +49,89 @@ function to_point(v) {
   }
 }
 
+function clamp_byte(n) {
+  let $ = n < 0;
+  if ($) {
+    return 0;
+  } else {
+    let $1 = n > 255;
+    if ($1) {
+      return 255;
+    } else {
+      return n;
+    }
+  }
+}
+
+function to_rgb(v) {
+  if (v instanceof VData) {
+    let $ = v.fields;
+    if ($ instanceof $Empty) {
+      return new Error(
+        new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+      );
+    } else {
+      let $1 = $.tail;
+      if ($1 instanceof $Empty) {
+        return new Error(
+          new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+        );
+      } else {
+        let $2 = $1.tail;
+        if ($2 instanceof $Empty) {
+          return new Error(
+            new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+          );
+        } else if ($2.tail instanceof $Empty) {
+          let $3 = $.head;
+          if ($3 instanceof VInt) {
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let $5 = $2.head;
+              if ($5 instanceof VInt && v.tag === "Color") {
+                let r = $3[0];
+                let g = $4[0];
+                let b = $5[0];
+                return new Ok(
+                  [
+                    $int.to_float(clamp_byte(r)),
+                    $int.to_float(clamp_byte(g)),
+                    $int.to_float(clamp_byte(b)),
+                  ],
+                );
+              } else {
+                return new Error(
+                  new BadDrawing(
+                    "expected a Color(r, g, b) with ints in [0, 255]",
+                  ),
+                );
+              }
+            } else {
+              return new Error(
+                new BadDrawing(
+                  "expected a Color(r, g, b) with ints in [0, 255]",
+                ),
+              );
+            }
+          } else {
+            return new Error(
+              new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+            );
+          }
+        } else {
+          return new Error(
+            new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+          );
+        }
+      }
+    }
+  } else {
+    return new Error(
+      new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+    );
+  }
+}
+
 function to_shape(v) {
   if (v instanceof VData) {
     let $ = v.fields;
@@ -62,22 +145,77 @@ function to_shape(v) {
         return new Error(
           new BadDrawing("a Path's shape must be a recognized shape"),
         );
-      } else if ($1.tail instanceof $Empty && v.tag === "Line") {
-        let start = $.head;
-        let end = $1.head;
-        return $result.try$(
-          to_point(start),
-          (a) => {
-            return $result.try$(
-              to_point(end),
-              (b) => { return new Ok(new Line(a, b)); },
-            );
-          },
-        );
       } else {
-        return new Error(
-          new BadDrawing("a Path's shape must be a recognized shape"),
-        );
+        let $2 = $1.tail;
+        if ($2 instanceof $Empty) {
+          let $3 = v.tag;
+          if ($3 === "Line") {
+            let start = $.head;
+            let end = $1.head;
+            return $result.try$(
+              to_point(start),
+              (a) => {
+                return $result.try$(
+                  to_point(end),
+                  (b) => { return new Ok(new Line(a, b)); },
+                );
+              },
+            );
+          } else if ($3 === "RandomColorLine") {
+            let start = $.head;
+            let end = $1.head;
+            return $result.try$(
+              to_point(start),
+              (a) => {
+                return $result.try$(
+                  to_point(end),
+                  (c) => {
+                    return new Ok(
+                      new ColorLine(
+                        a,
+                        c,
+                        $int.to_float($int.random(256)),
+                        $int.to_float($int.random(256)),
+                        $int.to_float($int.random(256)),
+                      ),
+                    );
+                  },
+                );
+              },
+            );
+          } else {
+            return new Error(
+              new BadDrawing("a Path's shape must be a recognized shape"),
+            );
+          }
+        } else if ($2.tail instanceof $Empty && v.tag === "ColorLine") {
+          let start = $.head;
+          let end = $1.head;
+          let color = $2.head;
+          return $result.try$(
+            to_point(start),
+            (a) => {
+              return $result.try$(
+                to_point(end),
+                (c) => {
+                  return $result.try$(
+                    to_rgb(color),
+                    (_use0) => {
+                      let r = _use0[0];
+                      let g = _use0[1];
+                      let blue = _use0[2];
+                      return new Ok(new ColorLine(a, c, r, g, blue));
+                    },
+                  );
+                },
+              );
+            },
+          );
+        } else {
+          return new Error(
+            new BadDrawing("a Path's shape must be a recognized shape"),
+          );
+        }
       }
     }
   } else {

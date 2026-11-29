@@ -1,6 +1,8 @@
 //// Convert each shape into a list of points called a RenderPath.
 
-import shape.{type Path, type Point, Line}
+import gleam/float
+import gleam/int
+import shape.{type Path, type Point, ColorLine, Line}
 
 /// One path as canvas.mjs setDrawing consumes it (field by field): the
 /// polyline, stroke colour/width, and the start and end times (in tenths of a second)
@@ -37,9 +39,27 @@ pub fn set_speed(rate: Float) -> Nil
 @external(javascript, "./canvas.mjs", "resetClock")
 pub fn reset_clock() -> Nil
 
-pub fn render_path(path: Path, color: String) -> RenderPath {
+pub fn render_path(path: Path, default_color: String) -> RenderPath {
   case path.shape {
     Line(a, b) ->
-      RenderPath([a, b], path.thickness, color, path.start, path.end)
+      RenderPath([a, b], path.thickness, default_color, path.start, path.end)
+    ColorLine(a, b, r, g, b_chan) ->
+      RenderPath(
+        [a, b],
+        path.thickness,
+        rgb_css(r, g, b_chan),
+        path.start,
+        path.end,
+      )
   }
+}
+
+fn rgb_css(r: Float, g: Float, b: Float) -> String {
+  "rgb("
+  <> int.to_string(float.round(r))
+  <> ", "
+  <> int.to_string(float.round(g))
+  <> ", "
+  <> int.to_string(float.round(b))
+  <> ")"
 }

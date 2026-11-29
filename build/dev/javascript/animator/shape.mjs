@@ -29,6 +29,36 @@ export const Shape$Line$0 = (value) => value.start;
 export const Shape$Line$end = (value) => value.end;
 export const Shape$Line$1 = (value) => value.end;
 
+/**
+ * Straight segment with an explicit RGB color (channels in [0, 255]).
+ */
+export class ColorLine extends $CustomType {
+  constructor(start, end, r, g, b) {
+    super();
+    this.start = start;
+    this.end = end;
+    this.r = r;
+    this.g = g;
+    this.b = b;
+  }
+}
+export const Shape$ColorLine = (start, end, r, g, b) =>
+  new ColorLine(start, end, r, g, b);
+export const Shape$isColorLine = (value) => value instanceof ColorLine;
+export const Shape$ColorLine$start = (value) => value.start;
+export const Shape$ColorLine$0 = (value) => value.start;
+export const Shape$ColorLine$end = (value) => value.end;
+export const Shape$ColorLine$1 = (value) => value.end;
+export const Shape$ColorLine$r = (value) => value.r;
+export const Shape$ColorLine$2 = (value) => value.r;
+export const Shape$ColorLine$g = (value) => value.g;
+export const Shape$ColorLine$3 = (value) => value.g;
+export const Shape$ColorLine$b = (value) => value.b;
+export const Shape$ColorLine$4 = (value) => value.b;
+
+export const Shape$end = (value) => value.end;
+export const Shape$start = (value) => value.start;
+
 export class Path extends $CustomType {
   constructor(shape, start, end, thickness) {
     super();

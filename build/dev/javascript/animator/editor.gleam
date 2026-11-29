@@ -97,7 +97,19 @@ fn functions() -> List(RefEntry) {
       "Point(x: Int, y: Int)",
       "a point on the canvas: (0, 0) is the center, x and y run from -500 to 500, and y grows downward",
     ),
-    RefEntry("Line(start: Point, end: Point)", "a straight-line shape"),
+    RefEntry("Line(start: Point, end: Point)", "a straight-line shape (default color)"),
+    RefEntry(
+      "Color(r: Int, g: Int, b: Int)",
+      "an RGB color; each channel is in [0, 255]",
+    ),
+    RefEntry(
+      "ColorLine(start: Point, end: Point, color: Color)",
+      "a straight line stroked in that color",
+    ),
+    RefEntry(
+      "RandomColorLine(start: Point, end: Point)",
+      "a straight line in a fresh random color each time draw runs",
+    ),
     RefEntry(
       "Path(shape, start: Int, end: Int, thickness: Int)",
       "draws a shape between times `start` and `end`, in 1/10 s (end <= start draws it instantly)",

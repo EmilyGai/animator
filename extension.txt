@@ -1,1 +1,19 @@
-Describe your extension(s) here before implementing them.
+Colored lines and random colors
+
+This extension lets draw code choose stroke colors instead of using the app's
+single default beige. It adds new Shape variants without changing Point, Line,
+or Path, so existing drawings and Gradescope tests that use Line still work.
+
+ColorLine(start, end, color) draws a straight segment like Line, but uses an
+explicit Color(r, g, b) whose channels are integers in [0, 255]. Example:
+
+  Path(ColorLine(Point(0, 0), Point(100, 100), Color(255, 80, 40)), 0, 10, 3)
+
+RandomColorLine(start, end) is the randomizable option: each time draw runs,
+every RandomColorLine path picks a fresh random RGB color. Fans, spirals, and
+other multi-path drawings become multicolored automatically, and dragging the
+shape slider (which re-runs draw) reshuffles the palette.
+
+Plain Line paths keep the app default color. The Built-ins panel documents
+Color, ColorLine, and RandomColorLine. A new starting example, color_fan,
+shows RandomColorLine in use.

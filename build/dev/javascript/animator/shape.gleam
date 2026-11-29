@@ -11,6 +11,8 @@ pub type Point {
 
 pub type Shape {
   Line(start: Point, end: Point)
+  /// Straight segment with an explicit RGB color (channels in [0, 255]).
+  ColorLine(start: Point, end: Point, r: Float, g: Float, b: Float)
 }
 
 pub type Path {

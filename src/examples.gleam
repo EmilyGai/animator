@@ -17,6 +17,24 @@ fn fan(n: Int, start: Point) -> List(Path) {
 ",
   ),
   #(
+    "color_fan",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let n = 20 + shape_slider / 5
+  color_fan(n, Point(-200, -200))
+}
+
+fn color_fan(n: Int, start: Point) -> List(Path) {
+  case n > 0 {
+    True -> [
+      Path(RandomColorLine(start, Point(n * 10, 200)), 0, 30, 3),
+      ..color_fan(n - 1, start)
+    ]
+    False -> []
+  }
+}
+",
+  ),
+  #(
     "square_spiral",
     "fn draw(shape_slider: Int) -> List(Path) {
   let turns = 20 + shape_slider / 4
