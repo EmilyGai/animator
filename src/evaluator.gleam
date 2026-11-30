@@ -49,8 +49,10 @@ pub const constructors: List(Constructor) = [
   #("RandomOutline", ["shape"]),
   #("RandomFill", ["shape"]),
   #("Background", ["color"]),
-  #("Text", ["content", "kind", "center", "color"]),
-  #("BoxedText", ["content", "kind", "center", "color", "box_color"]),
+  #("Text", ["content", "kind", "font", "center", "color"]),
+  #("BoxedText", ["content", "kind", "font", "center", "color", "box_color"]),
+  #("Rotate", ["shape", "degrees"]),
+  #("RotateAt", ["shape", "degrees", "around"]),
   #("Path", ["shape", "start", "end", "thickness"]),
 ]
 

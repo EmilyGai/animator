@@ -31,12 +31,15 @@ import * as $shape from "./shape.mjs";
 const FILEPATH = "src/app.gleam";
 
 export class Model extends $CustomType {
-  constructor(source, code_open, output, shape_slider, speed, paused, drawings, selected, color_seed) {
+  constructor(source, code_open, output, shape_slider, rotate_slider, gap_slider, zoom, speed, paused, drawings, selected, color_seed) {
     super();
     this.source = source;
     this.code_open = code_open;
     this.output = output;
     this.shape_slider = shape_slider;
+    this.rotate_slider = rotate_slider;
+    this.gap_slider = gap_slider;
+    this.zoom = zoom;
     this.speed = speed;
     this.paused = paused;
     this.drawings = drawings;
@@ -44,11 +47,14 @@ export class Model extends $CustomType {
     this.color_seed = color_seed;
   }
 }
-export const Model$Model = (source, code_open, output, shape_slider, speed, paused, drawings, selected, color_seed) =>
+export const Model$Model = (source, code_open, output, shape_slider, rotate_slider, gap_slider, zoom, speed, paused, drawings, selected, color_seed) =>
   new Model(source,
   code_open,
   output,
   shape_slider,
+  rotate_slider,
+  gap_slider,
+  zoom,
   speed,
   paused,
   drawings,
@@ -63,16 +69,22 @@ export const Model$Model$output = (value) => value.output;
 export const Model$Model$2 = (value) => value.output;
 export const Model$Model$shape_slider = (value) => value.shape_slider;
 export const Model$Model$3 = (value) => value.shape_slider;
+export const Model$Model$rotate_slider = (value) => value.rotate_slider;
+export const Model$Model$4 = (value) => value.rotate_slider;
+export const Model$Model$gap_slider = (value) => value.gap_slider;
+export const Model$Model$5 = (value) => value.gap_slider;
+export const Model$Model$zoom = (value) => value.zoom;
+export const Model$Model$6 = (value) => value.zoom;
 export const Model$Model$speed = (value) => value.speed;
-export const Model$Model$4 = (value) => value.speed;
+export const Model$Model$7 = (value) => value.speed;
 export const Model$Model$paused = (value) => value.paused;
-export const Model$Model$5 = (value) => value.paused;
+export const Model$Model$8 = (value) => value.paused;
 export const Model$Model$drawings = (value) => value.drawings;
-export const Model$Model$6 = (value) => value.drawings;
+export const Model$Model$9 = (value) => value.drawings;
 export const Model$Model$selected = (value) => value.selected;
-export const Model$Model$7 = (value) => value.selected;
+export const Model$Model$10 = (value) => value.selected;
 export const Model$Model$color_seed = (value) => value.color_seed;
-export const Model$Model$8 = (value) => value.color_seed;
+export const Model$Model$11 = (value) => value.color_seed;
 
 export class SetCode extends $CustomType {
   constructor($0) {
@@ -93,6 +105,37 @@ export class SetShapeSlider extends $CustomType {
 export const Msg$SetShapeSlider = ($0) => new SetShapeSlider($0);
 export const Msg$isSetShapeSlider = (value) => value instanceof SetShapeSlider;
 export const Msg$SetShapeSlider$0 = (value) => value[0];
+
+export class SetRotateSlider extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$SetRotateSlider = ($0) => new SetRotateSlider($0);
+export const Msg$isSetRotateSlider = (value) =>
+  value instanceof SetRotateSlider;
+export const Msg$SetRotateSlider$0 = (value) => value[0];
+
+export class SetGapSlider extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$SetGapSlider = ($0) => new SetGapSlider($0);
+export const Msg$isSetGapSlider = (value) => value instanceof SetGapSlider;
+export const Msg$SetGapSlider$0 = (value) => value[0];
+
+export class ZoomIn extends $CustomType {}
+export const Msg$ZoomIn$const = new ZoomIn();
+export const Msg$ZoomIn = () => Msg$ZoomIn$const;
+export const Msg$isZoomIn = (value) => value instanceof ZoomIn;
+
+export class ZoomOut extends $CustomType {}
+export const Msg$ZoomOut$const = new ZoomOut();
+export const Msg$ZoomOut = () => Msg$ZoomOut$const;
+export const Msg$isZoomOut = (value) => value instanceof ZoomOut;
 
 export class SetSpeed extends $CustomType {
   constructor($0) {
@@ -154,11 +197,38 @@ export const Msg$isToggleCode = (value) => value instanceof ToggleCode;
 
 const default_speed = 1.0;
 
+/**
+ * Camera zoom default: 1.0 leaves drawings at their natural size.
+ * 
+ * @ignore
+ */
+const default_zoom = 1.0;
+
+/**
+ * Gap slider default: matches the square_spiral step scale.
+ * 
+ * @ignore
+ */
+const default_gap_slider = 24;
+
+/**
+ * Rotate slider default: 0° so wrapped shapes are unchanged until the user turns it.
+ * 
+ * @ignore
+ */
+const default_rotate_slider = 0;
+
 const default_shape_slider = 10;
 
 const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n";
 
 const path_color = "#d4c5a0";
+
+const zoom_step = 0.1;
+
+const max_zoom = 4.0;
+
+const min_zoom = 0.25;
 
 /**
  * Gradescope treats every non-empty option value as a drawing, so "New drawing…"
@@ -216,6 +286,9 @@ export function init(_) {
       true,
       "",
       default_shape_slider,
+      default_rotate_slider,
+      default_gap_slider,
+      default_zoom,
       default_speed,
       false,
       library.drawings,
@@ -234,11 +307,17 @@ export function init(_) {
   ];
 }
 
-function run_source(shape_slider, source, color_seed) {
+function run_source(shape_slider, rotate_slider, gap_slider, source, color_seed) {
   let $ = $parser.parse_program(source, $builtins.global_frame());
   if ($ instanceof Ok) {
     let program = $[0];
-    let $1 = $drawing.try_draw(shape_slider, program, color_seed);
+    let $1 = $drawing.try_draw(
+      shape_slider,
+      program,
+      color_seed,
+      rotate_slider,
+      gap_slider,
+    );
     if ($1 instanceof Ok) {
       return $1;
     } else {
@@ -261,7 +340,13 @@ function clear_drawing() {
 }
 
 function apply_drawing_result(model, source, shape_slider, on_ok) {
-  let $ = run_source(shape_slider, source, model.color_seed);
+  let $ = run_source(
+    shape_slider,
+    model.rotate_slider,
+    model.gap_slider,
+    source,
+    model.color_seed,
+  );
   if ($ instanceof Ok) {
     let paths = $[0];
     return [
@@ -270,6 +355,9 @@ function apply_drawing_result(model, source, shape_slider, on_ok) {
         model.code_open,
         "",
         shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
         model.speed,
         model.paused,
         model.drawings,
@@ -292,6 +380,9 @@ function apply_drawing_result(model, source, shape_slider, on_ok) {
         model.code_open,
         msg,
         shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
         model.speed,
         model.paused,
         model.drawings,
@@ -342,6 +433,9 @@ function open_drawing(model, drawings, name, source) {
     model.code_open,
     model.output,
     model.shape_slider,
+    model.rotate_slider,
+    model.gap_slider,
+    model.zoom,
     model.speed,
     model.paused,
     drawings,
@@ -361,6 +455,10 @@ function open_drawing(model, drawings, name, source) {
       ),
     ),
   ];
+}
+
+function set_zoom(zoom) {
+  return $effect.from((_) => { return $render.set_zoom(zoom); });
 }
 
 function set_speed(rate) {
@@ -407,6 +505,20 @@ function parse_speed(raw) {
   }
 }
 
+function clamp_zoom(z) {
+  let $ = z < min_zoom;
+  if ($) {
+    return min_zoom;
+  } else {
+    let $1 = z > max_zoom;
+    if ($1) {
+      return max_zoom;
+    } else {
+      return z;
+    }
+  }
+}
+
 /**
  * Push paths to the canvas without touching the clock or speed.
  * 
@@ -437,6 +549,9 @@ export function update(model, msg) {
       model.code_open,
       model.output,
       model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
       model.speed,
       model.paused,
       drawings,
@@ -464,6 +579,96 @@ export function update(model, msg) {
     _block = $result.unwrap(_pipe, model.shape_slider);
     let shape = _block;
     return apply_drawing_result(model, model.source, shape, push_drawing);
+  } else if (msg instanceof SetRotateSlider) {
+    let raw = msg[0];
+    let _block;
+    let _pipe = $int.parse(raw);
+    _block = $result.unwrap(_pipe, model.rotate_slider);
+    let rotate = _block;
+    let model$1 = new Model(
+      model.source,
+      model.code_open,
+      model.output,
+      model.shape_slider,
+      rotate,
+      model.gap_slider,
+      model.zoom,
+      model.speed,
+      model.paused,
+      model.drawings,
+      model.selected,
+      model.color_seed,
+    );
+    return apply_drawing_result(
+      model$1,
+      model$1.source,
+      model$1.shape_slider,
+      push_drawing,
+    );
+  } else if (msg instanceof SetGapSlider) {
+    let raw = msg[0];
+    let _block;
+    let _pipe = $int.parse(raw);
+    _block = $result.unwrap(_pipe, model.gap_slider);
+    let gap = _block;
+    let model$1 = new Model(
+      model.source,
+      model.code_open,
+      model.output,
+      model.shape_slider,
+      model.rotate_slider,
+      gap,
+      model.zoom,
+      model.speed,
+      model.paused,
+      model.drawings,
+      model.selected,
+      model.color_seed,
+    );
+    return apply_drawing_result(
+      model$1,
+      model$1.source,
+      model$1.shape_slider,
+      push_drawing,
+    );
+  } else if (msg instanceof ZoomIn) {
+    let zoom = clamp_zoom(model.zoom + zoom_step);
+    return [
+      new Model(
+        model.source,
+        model.code_open,
+        model.output,
+        model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        zoom,
+        model.speed,
+        model.paused,
+        model.drawings,
+        model.selected,
+        model.color_seed,
+      ),
+      set_zoom(zoom),
+    ];
+  } else if (msg instanceof ZoomOut) {
+    let zoom = clamp_zoom(model.zoom - zoom_step);
+    return [
+      new Model(
+        model.source,
+        model.code_open,
+        model.output,
+        model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        zoom,
+        model.speed,
+        model.paused,
+        model.drawings,
+        model.selected,
+        model.color_seed,
+      ),
+      set_zoom(zoom),
+    ];
   } else if (msg instanceof SetSpeed) {
     let raw = msg[0];
     let _block;
@@ -475,6 +680,9 @@ export function update(model, msg) {
       model.code_open,
       model.output,
       model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
       speed,
       model.paused,
       model.drawings,
@@ -496,6 +704,9 @@ export function update(model, msg) {
           model.code_open,
           model.output,
           model.shape_slider,
+          model.rotate_slider,
+          model.gap_slider,
+          model.zoom,
           model.speed,
           false,
           model.drawings,
@@ -511,6 +722,9 @@ export function update(model, msg) {
           model.code_open,
           model.output,
           model.shape_slider,
+          model.rotate_slider,
+          model.gap_slider,
+          model.zoom,
           model.speed,
           true,
           model.drawings,
@@ -526,6 +740,9 @@ export function update(model, msg) {
       model.code_open,
       model.output,
       default_shape_slider,
+      default_rotate_slider,
+      default_gap_slider,
+      default_zoom,
       default_speed,
       false,
       model.drawings,
@@ -545,7 +762,10 @@ export function update(model, msg) {
       $effect.batch(
         listPrepend(
           draw_effect,
-          listPrepend(set_speed(default_speed), $List$Empty$const),
+          listPrepend(
+            set_speed(default_speed),
+            listPrepend(set_zoom(default_zoom), $List$Empty$const),
+          ),
         ),
       ),
     ];
@@ -556,6 +776,9 @@ export function update(model, msg) {
         model.code_open,
         model.output,
         model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
         model.speed,
         false,
         model.drawings,
@@ -607,6 +830,9 @@ export function update(model, msg) {
             model.code_open,
             model.output,
             model.shape_slider,
+            model.rotate_slider,
+            model.gap_slider,
+            model.zoom,
             model.speed,
             model.paused,
             drawings,
@@ -653,6 +879,9 @@ export function update(model, msg) {
         !model.code_open,
         model.output,
         model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
         model.speed,
         model.paused,
         model.drawings,
@@ -715,7 +944,7 @@ function view_controls(model) {
                   listPrepend(
                     $attr.attribute(
                       "title",
-                      "Reset shape and speed to defaults and replay the animation",
+                      "Reset shape, rotate, gap, zoom, and speed to defaults and replay the animation",
                     ),
                     listPrepend(
                       $event.on_click(Msg$ResetSliders$const),
@@ -840,7 +1069,194 @@ function view_controls(model) {
             ),
           ),
         ),
+        listPrepend(
+          $html.label(
+            listPrepend(
+              $attr.class$("control"),
+              listPrepend(
+                $attr.attribute(
+                  "title",
+                  "Rotates every shape wrapped in Rotate(..., rotate_slider). Default 0°. Change degrees in code for a different angle on one shape.",
+                ),
+                $List$Empty$const,
+              ),
+            ),
+            listPrepend(
+              $html.span(
+                listPrepend($attr.class$("control-label"), $List$Empty$const),
+                listPrepend($html.text("rotate all"), $List$Empty$const),
+              ),
+              listPrepend(
+                $html.input(
+                  listPrepend(
+                    $attr.type_("range"),
+                    listPrepend(
+                      $attr.min("0"),
+                      listPrepend(
+                        $attr.max("360"),
+                        listPrepend(
+                          $attr.step("1"),
+                          listPrepend(
+                            $attr.value($int.to_string(model.rotate_slider)),
+                            listPrepend(
+                              $attr.attribute("data-test-id", "rotate-slider"),
+                              listPrepend(
+                                $event.on_input(
+                                  (var0) => { return new SetRotateSlider(var0); },
+                                ),
+                                $List$Empty$const,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                listPrepend(
+                  $html.span(
+                    listPrepend(
+                      $attr.class$("control-value"),
+                      $List$Empty$const,
+                    ),
+                    listPrepend(
+                      $html.text($int.to_string(model.rotate_slider) + "°"),
+                      $List$Empty$const,
+                    ),
+                  ),
+                  $List$Empty$const,
+                ),
+              ),
+            ),
+          ),
+          listPrepend(
+            $html.label(
+              listPrepend(
+                $attr.class$("control"),
+                listPrepend(
+                  $attr.attribute(
+                    "title",
+                    "Spacing for drawings that use gap_slider. Hardcoded gaps in code do not follow this slider.",
+                  ),
+                  $List$Empty$const,
+                ),
+              ),
+              listPrepend(
+                $html.span(
+                  listPrepend($attr.class$("control-label"), $List$Empty$const),
+                  listPrepend($html.text("gap"), $List$Empty$const),
+                ),
+                listPrepend(
+                  $html.input(
+                    listPrepend(
+                      $attr.type_("range"),
+                      listPrepend(
+                        $attr.min("1"),
+                        listPrepend(
+                          $attr.max("80"),
+                          listPrepend(
+                            $attr.step("1"),
+                            listPrepend(
+                              $attr.value($int.to_string(model.gap_slider)),
+                              listPrepend(
+                                $attr.attribute("data-test-id", "gap-slider"),
+                                listPrepend(
+                                  $event.on_input(
+                                    (var0) => { return new SetGapSlider(var0); },
+                                  ),
+                                  $List$Empty$const,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  listPrepend(
+                    $html.span(
+                      listPrepend(
+                        $attr.class$("control-value"),
+                        $List$Empty$const,
+                      ),
+                      listPrepend(
+                        $html.text($int.to_string(model.gap_slider)),
+                        $List$Empty$const,
+                      ),
+                    ),
+                    $List$Empty$const,
+                  ),
+                ),
+              ),
+            ),
+            $List$Empty$const,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * Comic-reader style + | − zoom at the top-right of the animation pane.
+ * 
+ * @ignore
+ */
+function view_zoom_controls(model) {
+  return $html.div(
+    listPrepend(
+      $attr.class$("zoom-controls"),
+      listPrepend(
+        $attr.attribute(
+          "title",
+          "Zoom drawings (background stays put). Default 1.0×",
+        ),
         $List$Empty$const,
+      ),
+    ),
+    listPrepend(
+      $html.button(
+        listPrepend(
+          $attr.class$("zoom-btn"),
+          listPrepend(
+            $attr.attribute("data-test-id", "zoom-out"),
+            listPrepend($event.on_click(Msg$ZoomOut$const), $List$Empty$const),
+          ),
+        ),
+        listPrepend($html.text("−"), $List$Empty$const),
+      ),
+      listPrepend(
+        $html.span(
+          listPrepend($attr.class$("zoom-divider"), $List$Empty$const),
+          listPrepend($html.text("|"), $List$Empty$const),
+        ),
+        listPrepend(
+          $html.button(
+            listPrepend(
+              $attr.class$("zoom-btn"),
+              listPrepend(
+                $attr.attribute("data-test-id", "zoom-in"),
+                listPrepend(
+                  $event.on_click(Msg$ZoomIn$const),
+                  $List$Empty$const,
+                ),
+              ),
+            ),
+            listPrepend($html.text("+"), $List$Empty$const),
+          ),
+          listPrepend(
+            $html.span(
+              listPrepend($attr.class$("zoom-readout"), $List$Empty$const),
+              listPrepend(
+                $html.text(
+                  $float.to_string($float.to_precision(model.zoom, 1)) + "×",
+                ),
+                $List$Empty$const,
+              ),
+            ),
+            $List$Empty$const,
+          ),
+        ),
       ),
     ),
   );
@@ -870,27 +1286,30 @@ function view_anim(model) {
     listPrepend(
       view_reveal_code(model),
       listPrepend(
-        view_controls(model),
+        view_zoom_controls(model),
         listPrepend(
-          $html.canvas(
-            listPrepend(
-              $attr.id("animation-canvas"),
-              listPrepend($attr.class$("canvas"), $List$Empty$const),
-            ),
-          ),
+          view_controls(model),
           listPrepend(
-            (() => {
-              let $ = model.output;
-              if ($ === "") {
-                return $element.none();
-              } else {
-                return $html.pre(
-                  listPrepend($attr.class$("output"), $List$Empty$const),
-                  listPrepend($html.text(model.output), $List$Empty$const),
-                );
-              }
-            })(),
-            $List$Empty$const,
+            $html.canvas(
+              listPrepend(
+                $attr.id("animation-canvas"),
+                listPrepend($attr.class$("canvas"), $List$Empty$const),
+              ),
+            ),
+            listPrepend(
+              (() => {
+                let $ = model.output;
+                if ($ === "") {
+                  return $element.none();
+                } else {
+                  return $html.pre(
+                    listPrepend($attr.class$("output"), $List$Empty$const),
+                    listPrepend($html.text(model.output), $List$Empty$const),
+                  );
+                }
+              })(),
+              $List$Empty$const,
+            ),
           ),
         ),
       ),
@@ -990,15 +1409,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      542,
+      724,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 17196,
-        end: 17245,
-        pattern_start: 17207,
-        pattern_end: 17212
+        start: 22236,
+        end: 22285,
+        pattern_start: 22247,
+        pattern_end: 22252
       }
     )
   }

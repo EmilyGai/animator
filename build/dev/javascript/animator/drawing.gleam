@@ -10,10 +10,12 @@ import gleam/list
 import gleam/result
 import gleam/string
 import limits
+import mutable_dict
 import shape.{
   type Path, type Point, type Shape, Background, Circle, ColorLine, CosCurve,
   CubicCurve, Ellipse, Fill, Line, Outline, Path, Point, QuadraticCurve,
-  QuarticCurve, Rectangle, RegularPolygon, SinCurve, Text, Triangle,
+  QuarticCurve, Rectangle, RegularPolygon, Rotate, RotateAt, SinCurve, Text,
+  Triangle,
 }
 
 /// Call the program's draw function on shape_slider, returning its list of
@@ -22,11 +24,20 @@ import shape.{
 /// `color_seed` picks RandomColorLine / RandomFill / RandomOutline colors.
 /// Keep the seed fixed so colors stay the same across shape-slider moves,
 /// code edits, Restart, and Pause; Reset picks a new seed.
+///
+/// `rotate_slider` is bound in the global frame as `rotate_slider` so wrapped
+/// `Rotate(..., rotate_slider)` shapes turn with the UI control (default 0).
+///
+/// `gap_slider` is bound the same way for line spacing in drawings that use it.
 pub fn try_draw(
   shape_slider: Int,
   global: GlobalFrame,
   color_seed: Int,
+  rotate_slider: Int,
+  gap_slider: Int,
 ) -> Result(List(Path), EvalError) {
+  mutable_dict.insert(global, "rotate_slider", VInt(rotate_slider))
+  mutable_dict.insert(global, "gap_slider", VInt(gap_slider))
   case evaluator.run("draw", [VInt(shape_slider)], global) {
     Ok(VList(items)) ->
       // The step allowance bounds what evaluation can build, but the
@@ -91,18 +102,38 @@ fn to_shape(
       use #(r, g, blue) <- result.try(to_rgb(color))
       Ok(Background(r, g, blue))
     }
-    VData("Text", [VString(content), VString(kind), center, color]) -> {
+    VData("Rotate", [inner, VInt(degrees)]) -> {
+      use s <- result.try(to_shape(inner, color_seed, index))
+      use _ <- result.try(reject_background_rotate(s))
+      Ok(Rotate(s, int.to_float(degrees)))
+    }
+    VData("RotateAt", [inner, VInt(degrees), around]) -> {
+      use s <- result.try(to_shape(inner, color_seed, index))
+      use _ <- result.try(reject_background_rotate(s))
+      use pivot <- result.try(to_point(around))
+      Ok(RotateAt(s, int.to_float(degrees), pivot))
+    }
+    VData("Text", [VString(content), VString(kind), VString(font), center, color]) -> {
       use c <- result.try(to_point(center))
       use #(r, g, blue) <- result.try(to_rgb(color))
       use k <- result.try(normalize_text_kind(kind))
-      Ok(Text(content, k, c, r, g, blue, False, 0.0, 0.0, 0.0))
+      use f <- result.try(normalize_text_font(font))
+      Ok(Text(content, k, f, c, r, g, blue, False, 0.0, 0.0, 0.0))
     }
-    VData("BoxedText", [VString(content), VString(kind), center, color, box_color]) -> {
+    VData("BoxedText", [
+      VString(content),
+      VString(kind),
+      VString(font),
+      center,
+      color,
+      box_color,
+    ]) -> {
       use c <- result.try(to_point(center))
       use #(r, g, blue) <- result.try(to_rgb(color))
       use #(br, bg, bb) <- result.try(to_rgb(box_color))
       use k <- result.try(normalize_text_kind(kind))
-      Ok(Text(content, k, c, r, g, blue, True, br, bg, bb))
+      use f <- result.try(normalize_text_font(font))
+      Ok(Text(content, k, f, c, r, g, blue, True, br, bg, bb))
     }
     VData("ColorLine", [start, end, color]) -> {
       use a <- result.try(to_point(start))
@@ -205,6 +236,17 @@ fn to_geometry(v: Value) -> Result(Shape, EvalError) {
   }
 }
 
+fn reject_background_rotate(s: Shape) -> Result(Nil, EvalError) {
+  case s {
+    Background(_, _, _) ->
+      Error(BadDrawing("Background cannot be rotated"))
+    Rotate(inner, _) | RotateAt(inner, _, _) -> reject_background_rotate(inner)
+    Fill(inner, _, _, _) | Outline(inner, _, _, _) ->
+      reject_background_rotate(inner)
+    _ -> Ok(Nil)
+  }
+}
+
 fn normalize_text_kind(kind: String) -> Result(String, EvalError) {
   case string.lowercase(kind) {
     "title" -> Ok("title")
@@ -213,6 +255,19 @@ fn normalize_text_kind(kind: String) -> Result(String, EvalError) {
     _ ->
       Error(BadDrawing(
         "Text kind must be \"title\", \"caption\", or \"body\"",
+      ))
+  }
+}
+
+fn normalize_text_font(font: String) -> Result(String, EvalError) {
+  case string.lowercase(font) {
+    "serif" -> Ok("serif")
+    "sans" -> Ok("sans")
+    "mono" -> Ok("mono")
+    "cursive" -> Ok("cursive")
+    _ ->
+      Error(BadDrawing(
+        "Text font must be \"serif\", \"sans\", \"mono\", or \"cursive\"",
       ))
   }
 }

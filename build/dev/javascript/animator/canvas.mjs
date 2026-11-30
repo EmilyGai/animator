@@ -20,6 +20,8 @@ let clock = 0; // the drawing's time, in tenths of a second, in [0, endClock]
 let lastTs = 0;
 let running = false;
 let framesWithoutCanvas = 0;
+// Camera zoom around the world origin. Background fill is not zoomed.
+let zoom = 1;
 
 const TENTHS_PER_SECOND = 10;
 // How many frames (about 10 seconds' worth) to wait for the canvas to appear
@@ -50,7 +52,9 @@ export function setDrawing(pathList) {
       style,
       text: p.text || "",
       kind: p.kind || "body",
+      font: p.font || "sans",
       box_color: p.box_color || "",
+      angle: p.angle || 0,
     });
   }
   // Keep the current clock across drawing swaps: dragging the shape slider on an
@@ -80,6 +84,12 @@ function drawingEndClock(paths) {
 
 export function setSpeed(r) {
   rate = r;
+}
+
+// Scale all paths around the canvas centre. Background stays full-bleed.
+export function setZoom(z) {
+  const n = Number(z);
+  zoom = Number.isFinite(n) && n > 0 ? n : 1;
 }
 
 // Jump the animation back to the start (empty canvas).
@@ -159,9 +169,10 @@ function render() {
     ctx.clearRect(0, 0, w, h);
   }
   // Draw functions work in a 0..1000 world centred on the origin: scale it to
-  // fill the canvas and translate (0, 0) to the middle, so positive coordinates
-  // run toward the bottom-right corner.
-  ctx.setTransform(w / 1000, 0, 0, h / 1000, w / 2, h / 2);
+  // fill the canvas and translate (0, 0) to the middle, then apply zoom so
+  // strokes/fills/text grow together while the background stays put.
+  const s = { w: w / 1000, h: h / 1000 };
+  ctx.setTransform(s.w * zoom, 0, 0, s.h * zoom, w / 2, h / 2);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const p of drawing.paths) {
@@ -228,10 +239,18 @@ function drawUpToU(p, u) {
   }
 }
 
-function textFont(kind) {
-  if (kind === "title") return 'bold 56px Georgia, "Times New Roman", serif';
-  if (kind === "caption") return 'italic 24px Georgia, "Times New Roman", serif';
-  return '32px "Segoe UI", system-ui, sans-serif';
+function typeface(font) {
+  if (font === "serif") return 'Georgia, "Times New Roman", serif';
+  if (font === "mono") return '"SF Mono", Menlo, Consolas, monospace';
+  if (font === "cursive") return '"Segoe Script", "Apple Chancery", cursive';
+  return '"Segoe UI", system-ui, sans-serif';
+}
+
+function textFont(kind, font) {
+  const face = typeface(font);
+  if (kind === "title") return `bold 56px ${face}`;
+  if (kind === "caption") return `italic 24px ${face}`;
+  return `32px ${face}`;
 }
 
 // Fade text in with u; optional box_color draws a padded rect behind the glyphs.
@@ -243,7 +262,9 @@ function drawText(p, u) {
   const y = pts[1];
   ctx.save();
   ctx.globalAlpha = u;
-  ctx.font = textFont(p.kind);
+  ctx.translate(x, y);
+  if (p.angle) ctx.rotate((p.angle * Math.PI) / 180);
+  ctx.font = textFont(p.kind, p.font);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const metrics = ctx.measureText(p.text || "");
@@ -255,10 +276,10 @@ function drawText(p, u) {
   const h = ascent + descent + padY * 2;
   if (p.box_color) {
     ctx.fillStyle = p.box_color;
-    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+    ctx.fillRect(-w / 2, -h / 2, w, h);
   }
   ctx.fillStyle = p.color;
-  ctx.fillText(p.text || "", x, y);
+  ctx.fillText(p.text || "", 0, 0);
   ctx.restore();
 }
 

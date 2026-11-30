@@ -15,6 +15,7 @@ import {
   prepend as listPrepend,
 } from "./gleam.mjs";
 import * as $limits from "./limits.mjs";
+import * as $mutable_dict from "./mutable_dict.mjs";
 import * as $shape from "./shape.mjs";
 import {
   Background,
@@ -32,6 +33,8 @@ import {
   QuarticCurve,
   Rectangle,
   RegularPolygon,
+  Rotate,
+  RotateAt,
   SinCurve,
   Text,
   Triangle,
@@ -509,6 +512,25 @@ function to_rgb(v) {
   }
 }
 
+function normalize_text_font(font) {
+  let $ = $string.lowercase(font);
+  if ($ === "serif") {
+    return new Ok("serif");
+  } else if ($ === "sans") {
+    return new Ok("sans");
+  } else if ($ === "mono") {
+    return new Ok("mono");
+  } else if ($ === "cursive") {
+    return new Ok("cursive");
+  } else {
+    return new Error(
+      new BadDrawing(
+        "Text font must be \"serif\", \"sans\", \"mono\", or \"cursive\"",
+      ),
+    );
+  }
+}
+
 function normalize_text_kind(kind) {
   let $ = $string.lowercase(kind);
   if ($ === "title") {
@@ -521,6 +543,29 @@ function normalize_text_kind(kind) {
     return new Error(
       new BadDrawing("Text kind must be \"title\", \"caption\", or \"body\""),
     );
+  }
+}
+
+function reject_background_rotate(loop$s) {
+  while (true) {
+    let s = loop$s;
+    if (s instanceof Outline) {
+      let inner = s.shape;
+      loop$s = inner;
+    } else if (s instanceof Fill) {
+      let inner = s.shape;
+      loop$s = inner;
+    } else if (s instanceof Background) {
+      return new Error(new BadDrawing("Background cannot be rotated"));
+    } else if (s instanceof Rotate) {
+      let inner = s.shape;
+      loop$s = inner;
+    } else if (s instanceof RotateAt) {
+      let inner = s.shape;
+      loop$s = inner;
+    } else {
+      return new Ok(undefined);
+    }
   }
 }
 
@@ -639,6 +684,25 @@ function to_shape(v, color_seed, index) {
                 );
               },
             );
+          } else if ($3 === "Rotate") {
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let inner = $.head;
+              let degrees = $4[0];
+              return $result.try$(
+                to_shape(inner, color_seed, index),
+                (s) => {
+                  return $result.try$(
+                    reject_background_rotate(s),
+                    (_) => {
+                      return new Ok(new Rotate(s, $int.to_float(degrees)));
+                    },
+                  );
+                },
+              );
+            } else {
+              return to_geometry(v);
+            }
           } else if ($3 === "RandomColorLine") {
             let start = $.head;
             let end = $1.head;
@@ -663,9 +727,60 @@ function to_shape(v, color_seed, index) {
         } else {
           let $3 = $2.tail;
           if ($3 instanceof $Empty) {
-            if (v.tag === "ColorLine") {
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let $5 = v.tag;
+              if ($5 === "RotateAt") {
+                let inner = $.head;
+                let around = $2.head;
+                let degrees = $4[0];
+                return $result.try$(
+                  to_shape(inner, color_seed, index),
+                  (s) => {
+                    return $result.try$(
+                      reject_background_rotate(s),
+                      (_) => {
+                        return $result.try$(
+                          to_point(around),
+                          (pivot) => {
+                            return new Ok(
+                              new RotateAt(s, $int.to_float(degrees), pivot),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                );
+              } else if ($5 === "ColorLine") {
+                let start = $.head;
+                let end = $4;
+                let color = $2.head;
+                return $result.try$(
+                  to_point(start),
+                  (a) => {
+                    return $result.try$(
+                      to_point(end),
+                      (c) => {
+                        return $result.try$(
+                          to_rgb(color),
+                          (_use0) => {
+                            let r = _use0[0];
+                            let g = _use0[1];
+                            let blue = _use0[2];
+                            return new Ok(new ColorLine(a, c, r, g, blue));
+                          },
+                        );
+                      },
+                    );
+                  },
+                );
+              } else {
+                return to_geometry(v);
+              }
+            } else if (v.tag === "ColorLine") {
               let start = $.head;
-              let end = $1.head;
+              let end = $4;
               let color = $2.head;
               return $result.try$(
                 to_point(start),
@@ -692,93 +807,52 @@ function to_shape(v, color_seed, index) {
           } else {
             let $4 = $3.tail;
             if ($4 instanceof $Empty) {
-              let $5 = $.head;
-              if ($5 instanceof VString) {
-                let $6 = $1.head;
-                if ($6 instanceof VString && v.tag === "Text") {
-                  let center = $2.head;
-                  let color = $3.head;
-                  let content = $5[0];
-                  let kind = $6[0];
-                  return $result.try$(
-                    to_point(center),
-                    (c) => {
+              return to_geometry(v);
+            } else {
+              let $5 = $4.tail;
+              if ($5 instanceof $Empty) {
+                let $6 = $.head;
+                if ($6 instanceof VString) {
+                  let $7 = $1.head;
+                  if ($7 instanceof VString) {
+                    let $8 = $2.head;
+                    if ($8 instanceof VString && v.tag === "Text") {
+                      let center = $3.head;
+                      let color = $4.head;
+                      let content = $6[0];
+                      let kind = $7[0];
+                      let font = $8[0];
                       return $result.try$(
-                        to_rgb(color),
-                        (_use0) => {
-                          let r = _use0[0];
-                          let g = _use0[1];
-                          let blue = _use0[2];
+                        to_point(center),
+                        (c) => {
                           return $result.try$(
-                            normalize_text_kind(kind),
-                            (k) => {
-                              return new Ok(
-                                new Text(
-                                  content,
-                                  k,
-                                  c,
-                                  r,
-                                  g,
-                                  blue,
-                                  false,
-                                  0.0,
-                                  0.0,
-                                  0.0,
-                                ),
-                              );
-                            },
-                          );
-                        },
-                      );
-                    },
-                  );
-                } else {
-                  return to_geometry(v);
-                }
-              } else {
-                return to_geometry(v);
-              }
-            } else if ($4.tail instanceof $Empty) {
-              let $5 = $.head;
-              if ($5 instanceof VString) {
-                let $6 = $1.head;
-                if ($6 instanceof VString && v.tag === "BoxedText") {
-                  let center = $2.head;
-                  let color = $3.head;
-                  let box_color = $4.head;
-                  let content = $5[0];
-                  let kind = $6[0];
-                  return $result.try$(
-                    to_point(center),
-                    (c) => {
-                      return $result.try$(
-                        to_rgb(color),
-                        (_use0) => {
-                          let r = _use0[0];
-                          let g = _use0[1];
-                          let blue = _use0[2];
-                          return $result.try$(
-                            to_rgb(box_color),
+                            to_rgb(color),
                             (_use0) => {
-                              let br = _use0[0];
-                              let bg = _use0[1];
-                              let bb = _use0[2];
+                              let r = _use0[0];
+                              let g = _use0[1];
+                              let blue = _use0[2];
                               return $result.try$(
                                 normalize_text_kind(kind),
                                 (k) => {
-                                  return new Ok(
-                                    new Text(
-                                      content,
-                                      k,
-                                      c,
-                                      r,
-                                      g,
-                                      blue,
-                                      true,
-                                      br,
-                                      bg,
-                                      bb,
-                                    ),
+                                  return $result.try$(
+                                    normalize_text_font(font),
+                                    (f) => {
+                                      return new Ok(
+                                        new Text(
+                                          content,
+                                          k,
+                                          f,
+                                          c,
+                                          r,
+                                          g,
+                                          blue,
+                                          false,
+                                          0.0,
+                                          0.0,
+                                          0.0,
+                                        ),
+                                      );
+                                    },
                                   );
                                 },
                               );
@@ -786,16 +860,86 @@ function to_shape(v, color_seed, index) {
                           );
                         },
                       );
-                    },
-                  );
+                    } else {
+                      return to_geometry(v);
+                    }
+                  } else {
+                    return to_geometry(v);
+                  }
+                } else {
+                  return to_geometry(v);
+                }
+              } else if ($5.tail instanceof $Empty) {
+                let $6 = $.head;
+                if ($6 instanceof VString) {
+                  let $7 = $1.head;
+                  if ($7 instanceof VString) {
+                    let $8 = $2.head;
+                    if ($8 instanceof VString && v.tag === "BoxedText") {
+                      let center = $3.head;
+                      let color = $4.head;
+                      let box_color = $5.head;
+                      let content = $6[0];
+                      let kind = $7[0];
+                      let font = $8[0];
+                      return $result.try$(
+                        to_point(center),
+                        (c) => {
+                          return $result.try$(
+                            to_rgb(color),
+                            (_use0) => {
+                              let r = _use0[0];
+                              let g = _use0[1];
+                              let blue = _use0[2];
+                              return $result.try$(
+                                to_rgb(box_color),
+                                (_use0) => {
+                                  let br = _use0[0];
+                                  let bg = _use0[1];
+                                  let bb = _use0[2];
+                                  return $result.try$(
+                                    normalize_text_kind(kind),
+                                    (k) => {
+                                      return $result.try$(
+                                        normalize_text_font(font),
+                                        (f) => {
+                                          return new Ok(
+                                            new Text(
+                                              content,
+                                              k,
+                                              f,
+                                              c,
+                                              r,
+                                              g,
+                                              blue,
+                                              true,
+                                              br,
+                                              bg,
+                                              bb,
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  );
+                                },
+                              );
+                            },
+                          );
+                        },
+                      );
+                    } else {
+                      return to_geometry(v);
+                    }
+                  } else {
+                    return to_geometry(v);
+                  }
                 } else {
                   return to_geometry(v);
                 }
               } else {
                 return to_geometry(v);
               }
-            } else {
-              return to_geometry(v);
             }
           }
         }
@@ -888,8 +1032,21 @@ function to_path(v, color_seed, index) {
  * `color_seed` picks RandomColorLine / RandomFill / RandomOutline colors.
  * Keep the seed fixed so colors stay the same across shape-slider moves,
  * code edits, Restart, and Pause; Reset picks a new seed.
+ *
+ * `rotate_slider` is bound in the global frame as `rotate_slider` so wrapped
+ * `Rotate(..., rotate_slider)` shapes turn with the UI control (default 0).
+ *
+ * `gap_slider` is bound the same way for line spacing in drawings that use it.
  */
-export function try_draw(shape_slider, global, color_seed) {
+export function try_draw(
+  shape_slider,
+  global,
+  color_seed,
+  rotate_slider,
+  gap_slider
+) {
+  $mutable_dict.insert(global, "rotate_slider", new VInt(rotate_slider));
+  $mutable_dict.insert(global, "gap_slider", new VInt(gap_slider));
   let $ = $evaluator.run(
     "draw",
     listPrepend(new VInt(shape_slider), $List$Empty$const),

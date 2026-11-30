@@ -5,12 +5,13 @@ pub const all = [
   #(
     "fan",
     "fn draw(shape_slider: Int) -> List(Path) {
-  fan(30, Point(-200, -200))
+  // gap_slider spaces the ray tips; a fixed number like 10 would ignore the gap slider.
+  fan(30, Point(-200, -200), gap_slider)
 }
 
-fn fan(n: Int, start: Point) -> List(Path) {
+fn fan(n: Int, start: Point, gap: Int) -> List(Path) {
   case n > 0 {
-    True -> [Path(Line(start, Point(n * 10, 200)), 0, 30, 3), ..fan(n - 1, start)]
+    True -> [Path(Line(start, Point(n * gap, 200)), 0, 30, 3), ..fan(n - 1, start, gap)]
     False -> []
   }
 }
@@ -33,18 +34,19 @@ fn fan(n: Int, start: Point) -> List(Path) {
     "square_spiral",
     "fn draw(shape_slider: Int) -> List(Path) {
   let turns = 20 + shape_slider / 4
-  spiral(Point(0, 0), Point(1, 0), 0, turns)
+  // gap_slider sets segment scale; use a fixed Int instead to lock spacing.
+  spiral(Point(0, 0), Point(1, 0), 0, turns, gap_slider)
 }
 
-fn spiral(p: Point, d: Point, i: Int, n: Int) -> List(Path) {
+fn spiral(p: Point, d: Point, i: Int, n: Int, gap: Int) -> List(Path) {
   case i == n {
     True -> []
     False -> {
-      let len = { i / 2 + 1 } * 24
+      let len = { i / 2 + 1 } * gap
       let q = Point(p.x + d.x * len, p.y + d.y * len)
       [
-        Path(Line(p, q), i * 3, i * 3 + 3, 3),
-        ..spiral(q, Point(0 - d.y, d.x), i + 1, n)
+        Path(RotateAt(Line(p, q), rotate_slider, Point(0, 0)), i * 3, i * 3 + 3, 3),
+        ..spiral(q, Point(0 - d.y, d.x), i + 1, n, gap)
       ]
     }
   }
@@ -112,11 +114,11 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
   let r = 40 + shape_slider * 2
   let small = 30 + shape_slider / 4
   [
-    Path(Fill(Circle(Point(0, 0), r), Color(60, 90, 160)), 0, 18, 2),
-    Path(Outline(Circle(Point(0, 0), r), Color(180, 210, 255)), 0, 18, 4),
-    Path(Ellipse(Point(0, 0), r + 80, r / 2 + 20), 8, 28, 3),
-    Path(Fill(Circle(Point(0 - r, 0 - r / 2), small), Color(160, 70, 90)), 16, 36, 2),
-    Path(Outline(Circle(Point(0 - r, 0 - r / 2), small), Color(255, 170, 120)), 16, 36, 3),
+    Path(Rotate(Fill(Circle(Point(0, 0), r), Color(60, 90, 160)), rotate_slider), 0, 18, 2),
+    Path(Rotate(Outline(Circle(Point(0, 0), r), Color(180, 210, 255)), rotate_slider), 0, 18, 4),
+    Path(Rotate(Ellipse(Point(0, 0), r + 80, r / 2 + 20), rotate_slider), 8, 28, 3),
+    Path(Rotate(Fill(Circle(Point(0 - r, 0 - r / 2), small), Color(160, 70, 90)), rotate_slider), 16, 36, 2),
+    Path(Rotate(Outline(Circle(Point(0 - r, 0 - r / 2), small), Color(255, 170, 120)), rotate_slider), 16, 36, 3),
   ]
 }
 ",
@@ -129,10 +131,10 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
   let h = 140 + shape_slider / 2
   let poly_r = 120 + shape_slider
   [
-    Path(Fill(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(90, 50, 120)), 0, 14, 2),
-    Path(Outline(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(230, 160, 255)), 0, 14, 4),
-    Path(RegularPolygon(Point(0, 40), n, poly_r), 8, 26, 3),
-    Path(Rectangle(Point(0, 20), w, h), 18, 38, 3),
+    Path(Rotate(Fill(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(90, 50, 120)), rotate_slider), 0, 14, 2),
+    Path(Rotate(Outline(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(230, 160, 255)), rotate_slider), 0, 14, 4),
+    Path(Rotate(RegularPolygon(Point(0, 40), n, poly_r), rotate_slider), 8, 26, 3),
+    Path(Rotate(Rectangle(Point(0, 20), w, h), rotate_slider), 18, 38, 3),
   ]
 }
 ",
@@ -191,9 +193,9 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
   [
     Path(Background(Color(28, 36, 64)), 0, 0, 1),
     Path(Fill(Ellipse(Point(sx, sy - 180), 220, 70), Color(70, 90, 140)), 0, 12, 2),
-    Path(Text(\"Happy Birthday\", \"title\", Point(sx, sy), Color(255, 230, 180)), 4, 18, 1),
-    Path(BoxedText(\"with love from me\", \"caption\", Point(sx, sy + 70), Color(40, 36, 60), Color(230, 210, 160)), 10, 24, 1),
-    Path(Text(\"See you soon!\", \"body\", Point(sx, sy + 150), Color(150, 210, 255)), 16, 32, 1),
+    Path(Text(\"Happy Birthday\", \"title\", \"cursive\", Point(sx, sy), Color(255, 230, 180)), 4, 18, 1),
+    Path(BoxedText(\"with love from me\", \"caption\", \"serif\", Point(sx, sy + 70), Color(40, 36, 60), Color(230, 210, 160)), 10, 24, 1),
+    Path(Text(\"See you soon!\", \"body\", \"sans\", Point(sx, sy + 150), Color(150, 210, 255)), 16, 32, 1),
     Path(Outline(Circle(Point(sx - 220, sy + 200), 28), Color(255, 170, 120)), 20, 36, 3),
     Path(Outline(Circle(Point(sx + 220, sy + 200), 28), Color(120, 220, 180)), 22, 38, 3),
   ]

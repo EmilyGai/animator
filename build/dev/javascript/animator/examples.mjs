@@ -4,7 +4,7 @@ import { toList } from "./gleam.mjs";
 export const all = /* @__PURE__ */ toList([
   [
     "fan",
-    "fn draw(shape_slider: Int) -> List(Path) {\n  fan(30, Point(-200, -200))\n}\n\nfn fan(n: Int, start: Point) -> List(Path) {\n  case n > 0 {\n    True -> [Path(Line(start, Point(n * 10, 200)), 0, 30, 3), ..fan(n - 1, start)]\n    False -> []\n  }\n}\n",
+    "fn draw(shape_slider: Int) -> List(Path) {\n  // gap_slider spaces the ray tips; a fixed number like 10 would ignore the gap slider.\n  fan(30, Point(-200, -200), gap_slider)\n}\n\nfn fan(n: Int, start: Point, gap: Int) -> List(Path) {\n  case n > 0 {\n    True -> [Path(Line(start, Point(n * gap, 200)), 0, 30, 3), ..fan(n - 1, start, gap)]\n    False -> []\n  }\n}\n",
   ],
   [
     "color_lines",
@@ -12,7 +12,7 @@ export const all = /* @__PURE__ */ toList([
   ],
   [
     "square_spiral",
-    "fn draw(shape_slider: Int) -> List(Path) {\n  let turns = 20 + shape_slider / 4\n  spiral(Point(0, 0), Point(1, 0), 0, turns)\n}\n\nfn spiral(p: Point, d: Point, i: Int, n: Int) -> List(Path) {\n  case i == n {\n    True -> []\n    False -> {\n      let len = { i / 2 + 1 } * 24\n      let q = Point(p.x + d.x * len, p.y + d.y * len)\n      [\n        Path(Line(p, q), i * 3, i * 3 + 3, 3),\n        ..spiral(q, Point(0 - d.y, d.x), i + 1, n)\n      ]\n    }\n  }\n}\n",
+    "fn draw(shape_slider: Int) -> List(Path) {\n  let turns = 20 + shape_slider / 4\n  // gap_slider sets segment scale; use a fixed Int instead to lock spacing.\n  spiral(Point(0, 0), Point(1, 0), 0, turns, gap_slider)\n}\n\nfn spiral(p: Point, d: Point, i: Int, n: Int, gap: Int) -> List(Path) {\n  case i == n {\n    True -> []\n    False -> {\n      let len = { i / 2 + 1 } * gap\n      let q = Point(p.x + d.x * len, p.y + d.y * len)\n      [\n        Path(RotateAt(Line(p, q), rotate_slider, Point(0, 0)), i * 3, i * 3 + 3, 3),\n        ..spiral(q, Point(0 - d.y, d.x), i + 1, n, gap)\n      ]\n    }\n  }\n}\n",
   ],
   [
     "string_art",
@@ -24,11 +24,11 @@ export const all = /* @__PURE__ */ toList([
   ],
   [
     "circles",
-    "fn draw(shape_slider: Int) -> List(Path) {\n  let r = 40 + shape_slider * 2\n  let small = 30 + shape_slider / 4\n  [\n    Path(Fill(Circle(Point(0, 0), r), Color(60, 90, 160)), 0, 18, 2),\n    Path(Outline(Circle(Point(0, 0), r), Color(180, 210, 255)), 0, 18, 4),\n    Path(Ellipse(Point(0, 0), r + 80, r / 2 + 20), 8, 28, 3),\n    Path(Fill(Circle(Point(0 - r, 0 - r / 2), small), Color(160, 70, 90)), 16, 36, 2),\n    Path(Outline(Circle(Point(0 - r, 0 - r / 2), small), Color(255, 170, 120)), 16, 36, 3),\n  ]\n}\n",
+    "fn draw(shape_slider: Int) -> List(Path) {\n  let r = 40 + shape_slider * 2\n  let small = 30 + shape_slider / 4\n  [\n    Path(Rotate(Fill(Circle(Point(0, 0), r), Color(60, 90, 160)), rotate_slider), 0, 18, 2),\n    Path(Rotate(Outline(Circle(Point(0, 0), r), Color(180, 210, 255)), rotate_slider), 0, 18, 4),\n    Path(Rotate(Ellipse(Point(0, 0), r + 80, r / 2 + 20), rotate_slider), 8, 28, 3),\n    Path(Rotate(Fill(Circle(Point(0 - r, 0 - r / 2), small), Color(160, 70, 90)), rotate_slider), 16, 36, 2),\n    Path(Rotate(Outline(Circle(Point(0 - r, 0 - r / 2), small), Color(255, 170, 120)), rotate_slider), 16, 36, 3),\n  ]\n}\n",
   ],
   [
     "polygons",
-    "fn draw(shape_slider: Int) -> List(Path) {\n  let n = 3 + shape_slider / 20\n  let w = 220 + shape_slider\n  let h = 140 + shape_slider / 2\n  let poly_r = 120 + shape_slider\n  [\n    Path(Fill(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(90, 50, 120)), 0, 14, 2),\n    Path(Outline(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(230, 160, 255)), 0, 14, 4),\n    Path(RegularPolygon(Point(0, 40), n, poly_r), 8, 26, 3),\n    Path(Rectangle(Point(0, 20), w, h), 18, 38, 3),\n  ]\n}\n",
+    "fn draw(shape_slider: Int) -> List(Path) {\n  let n = 3 + shape_slider / 20\n  let w = 220 + shape_slider\n  let h = 140 + shape_slider / 2\n  let poly_r = 120 + shape_slider\n  [\n    Path(Rotate(Fill(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(90, 50, 120)), rotate_slider), 0, 14, 2),\n    Path(Rotate(Outline(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(230, 160, 255)), rotate_slider), 0, 14, 4),\n    Path(Rotate(RegularPolygon(Point(0, 40), n, poly_r), rotate_slider), 8, 26, 3),\n    Path(Rotate(Rectangle(Point(0, 20), w, h), rotate_slider), 18, 38, 3),\n  ]\n}\n",
   ],
   [
     "polynomials",
@@ -44,6 +44,6 @@ export const all = /* @__PURE__ */ toList([
   ],
   [
     "message",
-    "fn draw(shape_slider: Int) -> List(Path) {\n  // Where the message block starts on the canvas. Change this Point to move\n  // the whole card; (0, 0) is the usual writing start at the center.\n  let start = Point(0, 0 - shape_slider)\n  let sx = start.x\n  let sy = start.y\n  [\n    Path(Background(Color(28, 36, 64)), 0, 0, 1),\n    Path(Fill(Ellipse(Point(sx, sy - 180), 220, 70), Color(70, 90, 140)), 0, 12, 2),\n    Path(Text(\"Happy Birthday\", \"title\", Point(sx, sy), Color(255, 230, 180)), 4, 18, 1),\n    Path(BoxedText(\"with love from me\", \"caption\", Point(sx, sy + 70), Color(40, 36, 60), Color(230, 210, 160)), 10, 24, 1),\n    Path(Text(\"See you soon!\", \"body\", Point(sx, sy + 150), Color(150, 210, 255)), 16, 32, 1),\n    Path(Outline(Circle(Point(sx - 220, sy + 200), 28), Color(255, 170, 120)), 20, 36, 3),\n    Path(Outline(Circle(Point(sx + 220, sy + 200), 28), Color(120, 220, 180)), 22, 38, 3),\n  ]\n}\n",
+    "fn draw(shape_slider: Int) -> List(Path) {\n  // Where the message block starts on the canvas. Change this Point to move\n  // the whole card; (0, 0) is the usual writing start at the center.\n  let start = Point(0, 0 - shape_slider)\n  let sx = start.x\n  let sy = start.y\n  [\n    Path(Background(Color(28, 36, 64)), 0, 0, 1),\n    Path(Fill(Ellipse(Point(sx, sy - 180), 220, 70), Color(70, 90, 140)), 0, 12, 2),\n    Path(Text(\"Happy Birthday\", \"title\", \"cursive\", Point(sx, sy), Color(255, 230, 180)), 4, 18, 1),\n    Path(BoxedText(\"with love from me\", \"caption\", \"serif\", Point(sx, sy + 70), Color(40, 36, 60), Color(230, 210, 160)), 10, 24, 1),\n    Path(Text(\"See you soon!\", \"body\", \"sans\", Point(sx, sy + 150), Color(150, 210, 255)), 16, 32, 1),\n    Path(Outline(Circle(Point(sx - 220, sy + 200), 28), Color(255, 170, 120)), 20, 36, 3),\n    Path(Outline(Circle(Point(sx + 220, sy + 200), 28), Color(120, 220, 180)), 22, 38, 3),\n  ]\n}\n",
   ],
 ]);

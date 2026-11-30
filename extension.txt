@@ -20,16 +20,33 @@ shape text (type could be title, caption, body) so the user can add a text messa
 have the default center coordinate of the text be (0,0), matching where writing on a card usually starts
 and y grows downwards. Text labels can sit over images/points/lines. 
 Users can choose to have text box filled or not filled with a color they pick (default to background color)
-
-6. rotate the drawings
+include a font picker that is another attribute of text/boxed text.
 
 5. add a new drawing in the default drawings list that is .... with code that automatically rotates it 
 at the default speed
 
+6. rotate the drawings. turn the existing shape around the pivot (geometric center as a defualt 
+turning point) by some degree (degree field is optional, default to 0 degress). don't rotate background
+the shape's filling and outline should rotate at the same time as the shape.
+add a rotate slider in the slider menu. the slider only rotates wrapped shapes and rotates all shapes/lines that have the rotate variable
+  if users want to rotate individual shapes, they need to change the rotate attribute in the code
 
-7. can change the gap between the lines being drawn
+! 6a. create an animation where it rotates the shapes and continues drawing on the canvas until the user clicks pause. 
+then a cool drawing can be created.
 
-8. can export as a PNG or 360 no
+
+7. can change the gap between the lines being drawn. only changes when the drawing code changes the value.
+gap slider will only change the lines that have the gap variable, set gap value will not move with slider
+
+8. to zoom in/out, scales whole drawing uniformly (spacing and thickness stay proportional)
+Have a button similar to comic readers with + | - format, there is no zoom slider
+place at the top right corner of the page, make sure it doesn't block the view of the drawings on the canvas
+  that user can click and it will change the canvas (default zoom is 1.0)
+reset restores zoom. restart does not restore zoom. 
+All paths during zoom should transform the whole shape/line/text including outlines/fill. background doesn't zoom
+
+!!
+8. can export as a PNG or GIF
 
 9. create a moving character across the screen (using ascii art), shapes like ellipses (balloons with wavy strings, banners are arcs and hanging letters are rotated shapes)
 

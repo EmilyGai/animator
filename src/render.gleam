@@ -6,13 +6,13 @@ import gleam/list
 import shape.{
   type Path, type Point, Background, Circle, ColorLine, CosCurve, CubicCurve,
   Ellipse, Fill, Line, Outline, Path, Point, QuadraticCurve, QuarticCurve,
-  Rectangle, RegularPolygon, SinCurve, Text, Triangle,
+  Rectangle, RegularPolygon, Rotate, RotateAt, SinCurve, Text, Triangle,
 }
 
 /// One path as canvas.mjs setDrawing consumes it (field by field): the
 /// polyline, colour/width, reveal window, and draw style — `"stroke"`,
 /// `"fill"`, `"background"`, or `"text"`. Text paths also carry `text`,
-/// `kind`, and optional `box_color` (empty string = no box fill).
+/// `kind`, `font`, `angle` (degrees), and optional `box_color`.
 pub type RenderPath {
   RenderPath(
     points: List(Point),
@@ -23,7 +23,9 @@ pub type RenderPath {
     style: String,
     text: String,
     kind: String,
+    font: String,
     box_color: String,
+    angle: Float,
   )
 }
 
@@ -43,6 +45,10 @@ pub fn set_drawing(paths: List(RenderPath)) -> Nil
 /// playing a finished drawing again takes a call to reset_clock.
 @external(javascript, "./canvas.mjs", "setSpeed")
 pub fn set_speed(rate: Float) -> Nil
+
+/// Camera zoom around the world origin. Background colour is not zoomed.
+@external(javascript, "./canvas.mjs", "setZoom")
+pub fn set_zoom(zoom: Float) -> Nil
 
 /// Jump the animation back to its start, where the canvas is empty.
 @external(javascript, "./canvas.mjs", "resetClock")
@@ -67,7 +73,17 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
   case path.shape {
     Background(r, g, b_chan) ->
       blank_path(rgb_css(r, g, b_chan), "background")
-    Text(content, kind, center, r, g, b_chan, box_filled, br, bg, bb) -> {
+    Rotate(inner, degrees) -> {
+      let base =
+        render_path(Path(inner, path.start, path.end, path.thickness), default_color)
+      apply_rotation(base, degrees, centroid(base.points))
+    }
+    RotateAt(inner, degrees, around) -> {
+      let base =
+        render_path(Path(inner, path.start, path.end, path.thickness), default_color)
+      apply_rotation(base, degrees, around)
+    }
+    Text(content, kind, font, center, r, g, b_chan, box_filled, br, bg, bb) -> {
       let box = case box_filled {
         True -> rgb_css(br, bg, bb)
         False -> ""
@@ -81,7 +97,9 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
         "text",
         content,
         kind,
+        font,
         box,
+        0.0,
       )
     }
     Outline(inner, r, g, b_chan) ->
@@ -107,6 +125,8 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
         "",
         "",
         "",
+        "",
+        0.0,
       )
     ColorLine(a, b, r, g, b_chan) ->
       RenderPath(
@@ -119,6 +139,8 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
         "",
         "",
         "",
+        "",
+        0.0,
       )
     Circle(center, radius) ->
       stroked(
@@ -185,11 +207,13 @@ fn stroked(
     "",
     "",
     "",
+    "",
+    0.0,
   )
 }
 
 fn blank_path(color: String, style: String) -> RenderPath {
-  RenderPath([], 0.0, color, 0.0, 0.0, style, "", "", "")
+  RenderPath([], 0.0, color, 0.0, 0.0, style, "", "", "", "", 0.0)
 }
 
 fn styled(base: RenderPath, color: String, style: String) -> RenderPath {
@@ -202,8 +226,71 @@ fn styled(base: RenderPath, color: String, style: String) -> RenderPath {
     style,
     base.text,
     base.kind,
+    base.font,
     base.box_color,
+    base.angle,
   )
+}
+
+fn apply_rotation(
+  base: RenderPath,
+  degrees: Float,
+  pivot: Point,
+) -> RenderPath {
+  let pts = list.map(base.points, fn(p) { rotate_point(p, pivot, degrees) })
+  RenderPath(
+    pts,
+    base.thickness,
+    base.color,
+    base.start,
+    base.end,
+    base.style,
+    base.text,
+    base.kind,
+    base.font,
+    base.box_color,
+    base.angle +. degrees,
+  )
+}
+
+fn rotate_point(p: Point, pivot: Point, degrees: Float) -> Point {
+  let rad = degrees *. pi() /. 180.0
+  let dx = p.x -. pivot.x
+  let dy = p.y -. pivot.y
+  Point(
+    pivot.x +. dx *. cos(rad) -. dy *. sin(rad),
+    pivot.y +. dx *. sin(rad) +. dy *. cos(rad),
+  )
+}
+
+fn centroid(points: List(Point)) -> Point {
+  let unique = drop_closing_duplicate(points)
+  case unique {
+    [] -> Point(0.0, 0.0)
+    _ -> {
+      let n = int.to_float(list.length(unique))
+      let #(sx, sy) =
+        list.fold(unique, #(0.0, 0.0), fn(acc, p) {
+          #(acc.0 +. p.x, acc.1 +. p.y)
+        })
+      Point(sx /. n, sy /. n)
+    }
+  }
+}
+
+fn drop_closing_duplicate(points: List(Point)) -> List(Point) {
+  case points {
+    [first, ..rest] ->
+      case list.last(rest) {
+        Ok(last) ->
+          case last.x == first.x && last.y == first.y {
+            True -> [first, ..list.take(rest, up_to: list.length(rest) - 1)]
+            False -> points
+          }
+        Error(_) -> points
+      }
+    [] -> []
+  }
 }
 
 fn rgb_css(r: Float, g: Float, b: Float) -> String {

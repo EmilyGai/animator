@@ -39,6 +39,21 @@ const path_color = "#d4c5a0"
 
 const default_shape_slider = 10
 
+/// Rotate slider default: 0° so wrapped shapes are unchanged until the user turns it.
+const default_rotate_slider = 0
+
+/// Gap slider default: matches the square_spiral step scale.
+const default_gap_slider = 24
+
+/// Camera zoom default: 1.0 leaves drawings at their natural size.
+const default_zoom = 1.0
+
+const min_zoom = 0.25
+
+const max_zoom = 4.0
+
+const zoom_step = 0.1
+
 const default_speed = 1.0
 
 /// Gradescope treats every non-empty option value as a drawing, so "New drawing…"
@@ -56,6 +71,12 @@ pub type Model {
     output: String,
     // Value passed to draw as shape_slider, in [0, 100].
     shape_slider: Int,
+    // Degrees bound as rotate_slider for Rotate(..., rotate_slider) wrappers.
+    rotate_slider: Int,
+    // Spacing bound as gap_slider for drawings that use gap_slider in code.
+    gap_slider: Int,
+    // Camera zoom around the canvas centre (Reset restores; Restart does not).
+    zoom: Float,
     // Animation speed multiplier; negative plays backward.
     speed: Float,
     // When True, the clock is held still via set_speed(0.0).
@@ -73,9 +94,13 @@ pub type Model {
 pub type Msg {
   SetCode(String)
   SetShapeSlider(String)
+  SetRotateSlider(String)
+  SetGapSlider(String)
+  ZoomIn
+  ZoomOut
   SetSpeed(String)
   TogglePause
-  // Restore shape/speed sliders to their initial defaults.
+  // Restore shape/speed/rotate/gap/zoom to their initial defaults.
   ResetSliders
   // Replay the current drawing from the start without changing the code.
   RestartAnimation
@@ -104,6 +129,9 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       code_open: True,
       output: "",
       shape_slider: default_shape_slider,
+      rotate_slider: default_rotate_slider,
+      gap_slider: default_gap_slider,
+      zoom: default_zoom,
       speed: default_speed,
       paused: False,
       drawings: library.drawings,
@@ -123,13 +151,23 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
 // the paths on success, or the error message and optional source line on failure.
 fn run_source(
   shape_slider: Int,
+  rotate_slider: Int,
+  gap_slider: Int,
   source: String,
   color_seed: Int,
 ) -> Result(List(Path), #(String, Option(Int))) {
   case parser.parse_program(source, builtins.global_frame()) {
     Error(msg) -> Error(#(msg, errors.line_from_message(msg)))
     Ok(program) ->
-      case drawing.try_draw(shape_slider, program, color_seed) {
+      case
+        drawing.try_draw(
+          shape_slider,
+          program,
+          color_seed,
+          rotate_slider,
+          gap_slider,
+        )
+      {
         Ok(paths) -> Ok(paths)
         Error(err) ->
           Error(#(errors.error_message(err), errors.error_line(err)))
@@ -143,7 +181,15 @@ fn apply_drawing_result(
   shape_slider: Int,
   on_ok: fn(List(Path)) -> Effect(Msg),
 ) -> #(Model, Effect(Msg)) {
-  case run_source(shape_slider, source, model.color_seed) {
+  case
+    run_source(
+      shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      source,
+      model.color_seed,
+    )
+  {
     Ok(paths) -> #(
       Model(..model, output: "", source: source, shape_slider: shape_slider),
       effect.batch([on_ok(paths), editor.clear_error()]),
@@ -234,6 +280,35 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       apply_drawing_result(model, model.source, shape, push_drawing)
     }
 
+    // Rotate slider: only affects shapes wrapped in Rotate(..., rotate_slider).
+    SetRotateSlider(raw) -> {
+      let rotate =
+        int.parse(raw)
+        |> result.unwrap(model.rotate_slider)
+      let model = Model(..model, rotate_slider: rotate)
+      apply_drawing_result(model, model.source, model.shape_slider, push_drawing)
+    }
+
+    // Gap slider: only affects drawings that use gap_slider in their code.
+    SetGapSlider(raw) -> {
+      let gap =
+        int.parse(raw)
+        |> result.unwrap(model.gap_slider)
+      let model = Model(..model, gap_slider: gap)
+      apply_drawing_result(model, model.source, model.shape_slider, push_drawing)
+    }
+
+    // Zoom scales the whole drawing (not the background). Restart keeps zoom.
+    ZoomIn -> {
+      let zoom = clamp_zoom(model.zoom +. zoom_step)
+      #(Model(..model, zoom: zoom), set_zoom(zoom))
+    }
+
+    ZoomOut -> {
+      let zoom = clamp_zoom(model.zoom -. zoom_step)
+      #(Model(..model, zoom: zoom), set_zoom(zoom))
+    }
+
     SetSpeed(raw) -> {
       let speed = parse_speed(raw) |> result.unwrap(model.speed)
       let model = Model(..model, speed: speed)
@@ -258,6 +333,9 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         Model(
           ..model,
           shape_slider: default_shape_slider,
+          rotate_slider: default_rotate_slider,
+          gap_slider: default_gap_slider,
+          zoom: default_zoom,
           speed: default_speed,
           paused: False,
           color_seed: int.random(1_000_000_000),
@@ -269,7 +347,14 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           default_shape_slider,
           restart_drawing,
         )
-      #(model, effect.batch([draw_effect, set_speed(default_speed)]))
+      #(
+        model,
+        effect.batch([
+          draw_effect,
+          set_speed(default_speed),
+          set_zoom(default_zoom),
+        ]),
+      )
     }
 
     // Restart replays immediately (no need to press Play). Forward speed
@@ -370,6 +455,21 @@ fn set_speed(rate: Float) -> Effect(Msg) {
   effect.from(fn(_dispatch) { render.set_speed(rate) })
 }
 
+fn set_zoom(zoom: Float) -> Effect(Msg) {
+  effect.from(fn(_dispatch) { render.set_zoom(zoom) })
+}
+
+fn clamp_zoom(z: Float) -> Float {
+  case z <. min_zoom {
+    True -> min_zoom
+    False ->
+      case z >. max_zoom {
+        True -> max_zoom
+        False -> z
+      }
+  }
+}
+
 /// Parse a range-input value as a Float. HTML often yields integers like "2"
 /// or "-2" at the ends; Gleam's float.parse only accepts a decimal point, so
 /// fall back to int.parse for those.
@@ -383,6 +483,7 @@ fn parse_speed(raw: String) -> Result(Float, Nil) {
       }
   }
 }
+
 
 // ── View ──────────────────────────────────────────────────────────────────
 //
@@ -407,6 +508,7 @@ pub fn view(model: Model) -> Element(Msg) {
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
     view_reveal_code(model),
+    view_zoom_controls(model),
     view_controls(model),
     html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
     case model.output {
@@ -414,6 +516,38 @@ fn view_anim(model: Model) -> Element(Msg) {
       _ -> html.pre([attr.class("output")], [html.text(model.output)])
     },
   ])
+}
+
+/// Comic-reader style + | − zoom at the top-right of the animation pane.
+fn view_zoom_controls(model: Model) -> Element(Msg) {
+  html.div(
+    [
+      attr.class("zoom-controls"),
+      attr.attribute("title", "Zoom drawings (background stays put). Default 1.0×"),
+    ],
+    [
+      html.button(
+        [
+          attr.class("zoom-btn"),
+          attr.attribute("data-test-id", "zoom-out"),
+          event.on_click(ZoomOut),
+        ],
+        [html.text("−")],
+      ),
+      html.span([attr.class("zoom-divider")], [html.text("|")]),
+      html.button(
+        [
+          attr.class("zoom-btn"),
+          attr.attribute("data-test-id", "zoom-in"),
+          event.on_click(ZoomIn),
+        ],
+        [html.text("+")],
+      ),
+      html.span([attr.class("zoom-readout")], [
+        html.text(float.to_string(float.to_precision(model.zoom, 1)) <> "×"),
+      ]),
+    ],
+  )
 }
 
 /// Drawing library menu for the code-panel header (next to "draw code").
@@ -477,7 +611,7 @@ fn view_controls(model: Model) -> Element(Msg) {
           attr.class("icon-btn"),
           attr.attribute(
             "title",
-            "Reset shape and speed to defaults and replay the animation",
+            "Reset shape, rotate, gap, zoom, and speed to defaults and replay the animation",
           ),
           event.on_click(ResetSliders),
         ],
@@ -514,6 +648,54 @@ fn view_controls(model: Model) -> Element(Msg) {
         html.text(int.to_string(model.shape_slider)),
       ]),
     ]),
+    html.label(
+      [
+        attr.class("control"),
+        attr.attribute(
+          "title",
+          "Rotates every shape wrapped in Rotate(..., rotate_slider). Default 0°. Change degrees in code for a different angle on one shape.",
+        ),
+      ],
+      [
+        html.span([attr.class("control-label")], [html.text("rotate all")]),
+        html.input([
+          attr.type_("range"),
+          attr.min("0"),
+          attr.max("360"),
+          attr.step("1"),
+          attr.value(int.to_string(model.rotate_slider)),
+          attr.attribute("data-test-id", "rotate-slider"),
+          event.on_input(SetRotateSlider),
+        ]),
+        html.span([attr.class("control-value")], [
+          html.text(int.to_string(model.rotate_slider) <> "°"),
+        ]),
+      ],
+    ),
+    html.label(
+      [
+        attr.class("control"),
+        attr.attribute(
+          "title",
+          "Spacing for drawings that use gap_slider. Hardcoded gaps in code do not follow this slider.",
+        ),
+      ],
+      [
+        html.span([attr.class("control-label")], [html.text("gap")]),
+        html.input([
+          attr.type_("range"),
+          attr.min("1"),
+          attr.max("80"),
+          attr.step("1"),
+          attr.value(int.to_string(model.gap_slider)),
+          attr.attribute("data-test-id", "gap-slider"),
+          event.on_input(SetGapSlider),
+        ]),
+        html.span([attr.class("control-value")], [
+          html.text(int.to_string(model.gap_slider)),
+        ]),
+      ],
+    ),
   ])
 }
 

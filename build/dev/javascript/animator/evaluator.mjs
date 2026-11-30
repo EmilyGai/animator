@@ -479,7 +479,10 @@ export const constructors = /* @__PURE__ */ toList([
       "content",
       listPrepend(
         "kind",
-        listPrepend("center", listPrepend("color", $List$Empty$const)),
+        listPrepend(
+          "font",
+          listPrepend("center", listPrepend("color", $List$Empty$const)),
+        ),
       ),
     ),
   ],
@@ -490,10 +493,27 @@ export const constructors = /* @__PURE__ */ toList([
       listPrepend(
         "kind",
         listPrepend(
-          "center",
-          listPrepend("color", listPrepend("box_color", $List$Empty$const)),
+          "font",
+          listPrepend(
+            "center",
+            listPrepend("color", listPrepend("box_color", $List$Empty$const)),
+          ),
         ),
       ),
+    ),
+  ],
+  [
+    "Rotate",
+    /* @__PURE__ */ listPrepend(
+      "shape",
+      listPrepend("degrees", $List$Empty$const),
+    ),
+  ],
+  [
+    "RotateAt",
+    /* @__PURE__ */ listPrepend(
+      "shape",
+      listPrepend("degrees", listPrepend("around", $List$Empty$const)),
     ),
   ],
   [

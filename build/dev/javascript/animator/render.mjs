@@ -5,10 +5,12 @@ import * as $list from "../gleam_stdlib/gleam/list.mjs";
 import {
   setDrawing as set_drawing,
   setSpeed as set_speed,
+  setZoom as set_zoom,
   resetClock as reset_clock,
   restartClock as restart_clock,
 } from "./canvas.mjs";
 import {
+  Ok,
   Empty as $Empty,
   List$Empty$const as $List$Empty$const,
   prepend as listPrepend,
@@ -33,15 +35,17 @@ import {
   QuarticCurve,
   Rectangle,
   RegularPolygon,
+  Rotate,
+  RotateAt,
   SinCurve,
   Text,
   Triangle,
 } from "./shape.mjs";
 
-export { reset_clock, restart_clock, set_drawing, set_speed };
+export { reset_clock, restart_clock, set_drawing, set_speed, set_zoom };
 
 export class RenderPath extends $CustomType {
-  constructor(points, thickness, color, start, end, style, text, kind, box_color) {
+  constructor(points, thickness, color, start, end, style, text, kind, font, box_color, angle) {
     super();
     this.points = points;
     this.thickness = thickness;
@@ -51,10 +55,12 @@ export class RenderPath extends $CustomType {
     this.style = style;
     this.text = text;
     this.kind = kind;
+    this.font = font;
     this.box_color = box_color;
+    this.angle = angle;
   }
 }
-export const RenderPath$RenderPath = (points, thickness, color, start, end, style, text, kind, box_color) =>
+export const RenderPath$RenderPath = (points, thickness, color, start, end, style, text, kind, font, box_color, angle) =>
   new RenderPath(points,
   thickness,
   color,
@@ -63,7 +69,9 @@ export const RenderPath$RenderPath = (points, thickness, color, start, end, styl
   style,
   text,
   kind,
-  box_color);
+  font,
+  box_color,
+  angle);
 export const RenderPath$isRenderPath = (value) => value instanceof RenderPath;
 export const RenderPath$RenderPath$points = (value) => value.points;
 export const RenderPath$RenderPath$0 = (value) => value.points;
@@ -81,8 +89,12 @@ export const RenderPath$RenderPath$text = (value) => value.text;
 export const RenderPath$RenderPath$6 = (value) => value.text;
 export const RenderPath$RenderPath$kind = (value) => value.kind;
 export const RenderPath$RenderPath$7 = (value) => value.kind;
+export const RenderPath$RenderPath$font = (value) => value.font;
+export const RenderPath$RenderPath$8 = (value) => value.font;
 export const RenderPath$RenderPath$box_color = (value) => value.box_color;
-export const RenderPath$RenderPath$8 = (value) => value.box_color;
+export const RenderPath$RenderPath$9 = (value) => value.box_color;
+export const RenderPath$RenderPath$angle = (value) => value.angle;
+export const RenderPath$RenderPath$10 = (value) => value.angle;
 
 function list_range_go(loop$lo, loop$hi, loop$acc) {
   while (true) {
@@ -153,6 +165,8 @@ function stroked(points, path, color) {
     "",
     "",
     "",
+    "",
+    0.0,
   );
 }
 
@@ -283,8 +297,78 @@ function styled(base, color, style) {
     style,
     base.text,
     base.kind,
+    base.font,
     base.box_color,
+    base.angle,
   );
+}
+
+function rotate_point(p, pivot, degrees) {
+  let rad = ((degrees * pi())) / 180.0;
+  let dx = p.x - pivot.x;
+  let dy = p.y - pivot.y;
+  return new Point(
+    (pivot.x + (dx * cos(rad))) - (dy * sin(rad)),
+    (pivot.y + (dx * sin(rad))) + (dy * cos(rad)),
+  );
+}
+
+function apply_rotation(base, degrees, pivot) {
+  let pts = $list.map(
+    base.points,
+    (p) => { return rotate_point(p, pivot, degrees); },
+  );
+  return new RenderPath(
+    pts,
+    base.thickness,
+    base.color,
+    base.start,
+    base.end,
+    base.style,
+    base.text,
+    base.kind,
+    base.font,
+    base.box_color,
+    base.angle + degrees,
+  );
+}
+
+function drop_closing_duplicate(points) {
+  if (points instanceof $Empty) {
+    return points;
+  } else {
+    let first = points.head;
+    let rest = points.tail;
+    let $ = $list.last(rest);
+    if ($ instanceof Ok) {
+      let last = $[0];
+      let $1 = (last.x === first.x) && (last.y === first.y);
+      if ($1) {
+        return listPrepend(first, $list.take(rest, $list.length(rest) - 1));
+      } else {
+        return points;
+      }
+    } else {
+      return points;
+    }
+  }
+}
+
+function centroid(points) {
+  let unique = drop_closing_duplicate(points);
+  if (unique instanceof $Empty) {
+    return new Point(0.0, 0.0);
+  } else {
+    let n = $int.to_float($list.length(unique));
+    let $ = $list.fold(
+      unique,
+      [0.0, 0.0],
+      (acc, p) => { return [acc[0] + p.x, acc[1] + p.y]; },
+    );
+    let sx = $[0];
+    let sy = $[1];
+    return new Point(divideFloat(sx, n), divideFloat(sy, n));
+  }
 }
 
 function blank_path(color, style) {
@@ -298,6 +382,8 @@ function blank_path(color, style) {
     "",
     "",
     "",
+    "",
+    0.0,
   );
 }
 
@@ -316,6 +402,8 @@ export function render_path(path, default_color) {
       "",
       "",
       "",
+      "",
+      0.0,
     );
   } else if ($ instanceof ColorLine) {
     let a = $.start;
@@ -333,6 +421,8 @@ export function render_path(path, default_color) {
       "",
       "",
       "",
+      "",
+      0.0,
     );
   } else if ($ instanceof Circle) {
     let center = $.center;
@@ -451,9 +541,10 @@ export function render_path(path, default_color) {
     let g = $.g;
     let b_chan = $.b;
     return blank_path(rgb_css(r, g, b_chan), "background");
-  } else {
+  } else if ($ instanceof Text) {
     let content = $.content;
     let kind = $.kind;
+    let font = $.font;
     let center = $.center;
     let r = $.r;
     let g = $.g;
@@ -478,7 +569,26 @@ export function render_path(path, default_color) {
       "text",
       content,
       kind,
+      font,
       box,
+      0.0,
     );
+  } else if ($ instanceof Rotate) {
+    let inner = $.shape;
+    let degrees = $.degrees;
+    let base = render_path(
+      new Path(inner, path.start, path.end, path.thickness),
+      default_color,
+    );
+    return apply_rotation(base, degrees, centroid(base.points));
+  } else {
+    let inner = $.shape;
+    let degrees = $.degrees;
+    let around = $.around;
+    let base = render_path(
+      new Path(inner, path.start, path.end, path.thickness),
+      default_color,
+    );
+    return apply_rotation(base, degrees, around);
   }
 }

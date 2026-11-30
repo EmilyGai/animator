@@ -345,14 +345,16 @@ export const Shape$Background$b = (value) => value.b;
 export const Shape$Background$2 = (value) => value.b;
 
 /**
- * Readable text centred at `center`. `kind` is "title", "caption", or "body".
- * Optional box fill sits behind the glyphs when `box_filled` is True.
+ * Readable text centred at `center`. `kind` is "title", "caption", or "body";
+ * `font` is "serif", "sans", "mono", or "cursive". Optional box fill sits
+ * behind the glyphs when `box_filled` is True.
  */
 export class Text extends $CustomType {
-  constructor(content, kind, center, r, g, b, box_filled, box_r, box_g, box_b) {
+  constructor(content, kind, font, center, r, g, b, box_filled, box_r, box_g, box_b) {
     super();
     this.content = content;
     this.kind = kind;
+    this.font = font;
     this.center = center;
     this.r = r;
     this.g = g;
@@ -363,29 +365,70 @@ export class Text extends $CustomType {
     this.box_b = box_b;
   }
 }
-export const Shape$Text = (content, kind, center, r, g, b, box_filled, box_r, box_g, box_b) =>
-  new Text(content, kind, center, r, g, b, box_filled, box_r, box_g, box_b);
+export const Shape$Text = (content, kind, font, center, r, g, b, box_filled, box_r, box_g, box_b) =>
+  new Text(content, kind, font, center, r, g, b, box_filled, box_r, box_g, box_b);
 export const Shape$isText = (value) => value instanceof Text;
 export const Shape$Text$content = (value) => value.content;
 export const Shape$Text$0 = (value) => value.content;
 export const Shape$Text$kind = (value) => value.kind;
 export const Shape$Text$1 = (value) => value.kind;
+export const Shape$Text$font = (value) => value.font;
+export const Shape$Text$2 = (value) => value.font;
 export const Shape$Text$center = (value) => value.center;
-export const Shape$Text$2 = (value) => value.center;
+export const Shape$Text$3 = (value) => value.center;
 export const Shape$Text$r = (value) => value.r;
-export const Shape$Text$3 = (value) => value.r;
+export const Shape$Text$4 = (value) => value.r;
 export const Shape$Text$g = (value) => value.g;
-export const Shape$Text$4 = (value) => value.g;
+export const Shape$Text$5 = (value) => value.g;
 export const Shape$Text$b = (value) => value.b;
-export const Shape$Text$5 = (value) => value.b;
+export const Shape$Text$6 = (value) => value.b;
 export const Shape$Text$box_filled = (value) => value.box_filled;
-export const Shape$Text$6 = (value) => value.box_filled;
+export const Shape$Text$7 = (value) => value.box_filled;
 export const Shape$Text$box_r = (value) => value.box_r;
-export const Shape$Text$7 = (value) => value.box_r;
+export const Shape$Text$8 = (value) => value.box_r;
 export const Shape$Text$box_g = (value) => value.box_g;
-export const Shape$Text$8 = (value) => value.box_g;
+export const Shape$Text$9 = (value) => value.box_g;
 export const Shape$Text$box_b = (value) => value.box_b;
-export const Shape$Text$9 = (value) => value.box_b;
+export const Shape$Text$10 = (value) => value.box_b;
+
+/**
+ * Rotate `shape` by `degrees` around its geometric centre. Does not apply
+ * to Background. Fill and Outline rotate with the wrapped geometry.
+ */
+export class Rotate extends $CustomType {
+  constructor(shape, degrees) {
+    super();
+    this.shape = shape;
+    this.degrees = degrees;
+  }
+}
+export const Shape$Rotate = (shape, degrees) => new Rotate(shape, degrees);
+export const Shape$isRotate = (value) => value instanceof Rotate;
+export const Shape$Rotate$shape = (value) => value.shape;
+export const Shape$Rotate$0 = (value) => value.shape;
+export const Shape$Rotate$degrees = (value) => value.degrees;
+export const Shape$Rotate$1 = (value) => value.degrees;
+
+/**
+ * Like Rotate, but around an explicit pivot point.
+ */
+export class RotateAt extends $CustomType {
+  constructor(shape, degrees, around) {
+    super();
+    this.shape = shape;
+    this.degrees = degrees;
+    this.around = around;
+  }
+}
+export const Shape$RotateAt = (shape, degrees, around) =>
+  new RotateAt(shape, degrees, around);
+export const Shape$isRotateAt = (value) => value instanceof RotateAt;
+export const Shape$RotateAt$shape = (value) => value.shape;
+export const Shape$RotateAt$0 = (value) => value.shape;
+export const Shape$RotateAt$degrees = (value) => value.degrees;
+export const Shape$RotateAt$1 = (value) => value.degrees;
+export const Shape$RotateAt$around = (value) => value.around;
+export const Shape$RotateAt$2 = (value) => value.around;
 
 export class Path extends $CustomType {
   constructor(shape, start, end, thickness) {

@@ -138,6 +138,14 @@ function functions() {
     ),
     new RefEntry("abs(n: Int) -> Int", "the absolute value of `n`"),
     new RefEntry(
+      "rotate_slider: Int",
+      "degrees from the rotate-all slider (default 0); pass into Rotate(..., rotate_slider) to turn wrapped shapes",
+    ),
+    new RefEntry(
+      "gap_slider: Int",
+      "spacing from the gap slider (default 24); use it in code to space lines — a fixed number will not follow the slider",
+    ),
+    new RefEntry(
       "Point(x: Int, y: Int)",
       "a point on the canvas: (0, 0) is the center, x and y run from -500 to 500, and y grows downward",
     ),
@@ -178,12 +186,20 @@ function functions() {
       "solid canvas colour underneath every path; last one wins",
     ),
     new RefEntry(
-      "Text(content: String, kind: String, center: Point, color: Color)",
-      "readable text at `center` (default (0, 0)); kind is \"title\", \"caption\", or \"body\"",
+      "Text(content, kind, font, center: Point, color: Color)",
+      "text at `center`; kind is \"title\"/\"caption\"/\"body\"; font is \"serif\"/\"sans\"/\"mono\"/\"cursive\"",
     ),
     new RefEntry(
-      "BoxedText(content, kind, center, color, box_color: Color)",
+      "BoxedText(content, kind, font, center, color, box_color: Color)",
       "like Text, with a filled box behind it (pick `box_color`; often match Background)",
+    ),
+    new RefEntry(
+      "Rotate(shape, degrees: Int)",
+      "turn a shape around its centre; use rotate_slider so the rotate-all control drives it (default 0°). Not for Background",
+    ),
+    new RefEntry(
+      "RotateAt(shape, degrees: Int, around: Point)",
+      "like Rotate, but around an explicit pivot",
     ),
     new RefEntry(
       "Circle(center: Point, radius: Int)",

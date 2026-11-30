@@ -40,11 +40,13 @@ pub type Shape {
   Fill(shape: Shape, r: Float, g: Float, b: Float)
   /// Solid canvas background colour drawn underneath every path.
   Background(r: Float, g: Float, b: Float)
-  /// Readable text centred at `center`. `kind` is "title", "caption", or "body".
-  /// Optional box fill sits behind the glyphs when `box_filled` is True.
+  /// Readable text centred at `center`. `kind` is "title", "caption", or "body";
+  /// `font` is "serif", "sans", "mono", or "cursive". Optional box fill sits
+  /// behind the glyphs when `box_filled` is True.
   Text(
     content: String,
     kind: String,
+    font: String,
     center: Point,
     r: Float,
     g: Float,
@@ -54,6 +56,11 @@ pub type Shape {
     box_g: Float,
     box_b: Float,
   )
+  /// Rotate `shape` by `degrees` around its geometric centre. Does not apply
+  /// to Background. Fill and Outline rotate with the wrapped geometry.
+  Rotate(shape: Shape, degrees: Float)
+  /// Like Rotate, but around an explicit pivot point.
+  RotateAt(shape: Shape, degrees: Float, around: Point)
 }
 
 pub type Path {
