@@ -110,10 +110,13 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
     "circles",
     "fn draw(shape_slider: Int) -> List(Path) {
   let r = 40 + shape_slider * 2
+  let small = 30 + shape_slider / 4
   [
-    Path(Circle(Point(0, 0), r), 0, 20, 3),
-    Path(Ellipse(Point(0, 0), r + 80, r / 2 + 20), 10, 30, 3),
-    Path(Circle(Point(0 - r, 0 - r / 2), 30 + shape_slider / 4), 20, 40, 2),
+    Path(Fill(Circle(Point(0, 0), r), Color(60, 90, 160)), 0, 18, 2),
+    Path(Outline(Circle(Point(0, 0), r), Color(180, 210, 255)), 0, 18, 4),
+    Path(Ellipse(Point(0, 0), r + 80, r / 2 + 20), 8, 28, 3),
+    Path(Fill(Circle(Point(0 - r, 0 - r / 2), small), Color(160, 70, 90)), 16, 36, 2),
+    Path(Outline(Circle(Point(0 - r, 0 - r / 2), small), Color(255, 170, 120)), 16, 36, 3),
   ]
 }
 ",
@@ -124,10 +127,12 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
   let n = 3 + shape_slider / 20
   let w = 220 + shape_slider
   let h = 140 + shape_slider / 2
+  let poly_r = 120 + shape_slider
   [
-    Path(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), 0, 15, 3),
-    Path(RegularPolygon(Point(0, 40), n, 120 + shape_slider), 10, 30, 3),
-    Path(Rectangle(Point(0, 20), w, h), 20, 40, 3),
+    Path(Fill(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(90, 50, 120)), 0, 14, 2),
+    Path(Outline(Triangle(Point(0 - 180, 120), Point(180, 120), Point(0, 0 - 160)), Color(230, 160, 255)), 0, 14, 4),
+    Path(RegularPolygon(Point(0, 40), n, poly_r), 8, 26, 3),
+    Path(Rectangle(Point(0, 20), w, h), 18, 38, 3),
   ]
 }
 ",
@@ -156,6 +161,41 @@ fn branch(p: Point, d: Point, level: Int, depth: Int) -> List(Path) {
   [
     Path(SinCurve(0 - 400, 400, amp, 100), 0, 30, 3),
     Path(CosCurve(0 - 400, 400, amp / 2 + 20, 100), 10, 40, 3),
+  ]
+}
+",
+  ),
+  #(
+    "filled",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  let r = 50 + shape_slider
+  [
+    Path(Background(Color(18, 26, 52)), 0, 0, 1),
+    Path(Fill(Circle(Point(0 - 170, 20), r), Color(220, 90, 110)), 0, 18, 2),
+    Path(Outline(Circle(Point(170, 20), r), Color(90, 180, 230)), 5, 22, 5),
+    Path(RandomFill(Rectangle(Point(0, 160), 200, 110)), 10, 28, 2),
+    Path(RandomOutline(Triangle(Point(0 - 130, 0 - 40), Point(130, 0 - 40), Point(0, 0 - 200))), 14, 32, 4),
+    Path(Fill(RegularPolygon(Point(0, 30), 6, 55 + shape_slider / 2), Color(110, 200, 140)), 18, 40, 2),
+  ]
+}
+",
+  ),
+  #(
+    "message",
+    "fn draw(shape_slider: Int) -> List(Path) {
+  // Where the message block starts on the canvas. Change this Point to move
+  // the whole card; (0, 0) is the usual writing start at the center.
+  let start = Point(0, 0 - shape_slider)
+  let sx = start.x
+  let sy = start.y
+  [
+    Path(Background(Color(28, 36, 64)), 0, 0, 1),
+    Path(Fill(Ellipse(Point(sx, sy - 180), 220, 70), Color(70, 90, 140)), 0, 12, 2),
+    Path(Text(\"Happy Birthday\", \"title\", Point(sx, sy), Color(255, 230, 180)), 4, 18, 1),
+    Path(BoxedText(\"with love from me\", \"caption\", Point(sx, sy + 70), Color(40, 36, 60), Color(230, 210, 160)), 10, 24, 1),
+    Path(Text(\"See you soon!\", \"body\", Point(sx, sy + 150), Color(150, 210, 255)), 16, 32, 1),
+    Path(Outline(Circle(Point(sx - 220, sy + 200), 28), Color(255, 170, 120)), 20, 36, 3),
+    Path(Outline(Circle(Point(sx + 220, sy + 200), 28), Color(120, 220, 180)), 22, 38, 3),
   ]
 }
 ",

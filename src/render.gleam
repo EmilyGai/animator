@@ -4,15 +4,15 @@ import gleam/float
 import gleam/int
 import gleam/list
 import shape.{
-  type Path, type Point, Circle, ColorLine, CosCurve, CubicCurve, Ellipse, Line,
-  Point, QuadraticCurve, QuarticCurve, Rectangle, RegularPolygon, SinCurve,
-  Triangle,
+  type Path, type Point, Background, Circle, ColorLine, CosCurve, CubicCurve,
+  Ellipse, Fill, Line, Outline, Path, Point, QuadraticCurve, QuarticCurve,
+  Rectangle, RegularPolygon, SinCurve, Text, Triangle,
 }
 
 /// One path as canvas.mjs setDrawing consumes it (field by field): the
-/// polyline, stroke colour/width, and the start and end times (in tenths of a second)
-/// between which the reveal runs — so the renderer's clock needs no shape
-/// knowledge.
+/// polyline, colour/width, reveal window, and draw style — `"stroke"`,
+/// `"fill"`, `"background"`, or `"text"`. Text paths also carry `text`,
+/// `kind`, and optional `box_color` (empty string = no box fill).
 pub type RenderPath {
   RenderPath(
     points: List(Point),
@@ -20,6 +20,10 @@ pub type RenderPath {
     color: String,
     start: Float,
     end: Float,
+    style: String,
+    text: String,
+    kind: String,
+    box_color: String,
   )
 }
 
@@ -61,8 +65,49 @@ fn pi() -> Float
 
 pub fn render_path(path: Path, default_color: String) -> RenderPath {
   case path.shape {
+    Background(r, g, b_chan) ->
+      blank_path(rgb_css(r, g, b_chan), "background")
+    Text(content, kind, center, r, g, b_chan, box_filled, br, bg, bb) -> {
+      let box = case box_filled {
+        True -> rgb_css(br, bg, bb)
+        False -> ""
+      }
+      RenderPath(
+        [center, center],
+        path.thickness,
+        rgb_css(r, g, b_chan),
+        path.start,
+        path.end,
+        "text",
+        content,
+        kind,
+        box,
+      )
+    }
+    Outline(inner, r, g, b_chan) ->
+      styled(
+        render_path(Path(inner, path.start, path.end, path.thickness), default_color),
+        rgb_css(r, g, b_chan),
+        "stroke",
+      )
+    Fill(inner, r, g, b_chan) ->
+      styled(
+        render_path(Path(inner, path.start, path.end, path.thickness), default_color),
+        rgb_css(r, g, b_chan),
+        "fill",
+      )
     Line(a, b) ->
-      RenderPath([a, b], path.thickness, default_color, path.start, path.end)
+      RenderPath(
+        [a, b],
+        path.thickness,
+        default_color,
+        path.start,
+        path.end,
+        "stroke",
+        "",
+        "",
+        "",
+      )
     ColorLine(a, b, r, g, b_chan) ->
       RenderPath(
         [a, b],
@@ -70,6 +115,10 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
         rgb_css(r, g, b_chan),
         path.start,
         path.end,
+        "stroke",
+        "",
+        "",
+        "",
       )
     Circle(center, radius) ->
       stroked(
@@ -126,7 +175,35 @@ fn stroked(
   path: Path,
   color: String,
 ) -> RenderPath {
-  RenderPath(points, path.thickness, color, path.start, path.end)
+  RenderPath(
+    points,
+    path.thickness,
+    color,
+    path.start,
+    path.end,
+    "stroke",
+    "",
+    "",
+    "",
+  )
+}
+
+fn blank_path(color: String, style: String) -> RenderPath {
+  RenderPath([], 0.0, color, 0.0, 0.0, style, "", "", "")
+}
+
+fn styled(base: RenderPath, color: String, style: String) -> RenderPath {
+  RenderPath(
+    base.points,
+    base.thickness,
+    color,
+    base.start,
+    base.end,
+    style,
+    base.text,
+    base.kind,
+    base.box_color,
+  )
 }
 
 fn rgb_css(r: Float, g: Float, b: Float) -> String {

@@ -16,6 +16,7 @@ import mutable_dict.{type MutableDict}
 pub type Value {
   VBool(Bool)
   VInt(Int)
+  VString(String)
   VList(List(Value))
   // A record (e.g., a Point or Line). The tag indicates its type.
   VData(tag: String, fields: List(Value))
@@ -43,6 +44,13 @@ pub const constructors: List(Constructor) = [
   #("QuarticCurve", ["x0", "x1", "scale", "samples"]),
   #("SinCurve", ["x0", "x1", "amplitude", "samples"]),
   #("CosCurve", ["x0", "x1", "amplitude", "samples"]),
+  #("Outline", ["shape", "color"]),
+  #("Fill", ["shape", "color"]),
+  #("RandomOutline", ["shape"]),
+  #("RandomFill", ["shape"]),
+  #("Background", ["color"]),
+  #("Text", ["content", "kind", "center", "color"]),
+  #("BoxedText", ["content", "kind", "center", "color", "box_color"]),
   #("Path", ["shape", "start", "end", "thickness"]),
 ]
 
@@ -79,6 +87,7 @@ pub type Expr {
   Var(String)
   LiteralBool(Bool)
   LiteralInt(Int)
+  LiteralString(String)
   // [a, b, ..rest] where the optional rest must evaluate to a list.
   LiteralList(elems: List(Expr), rest: Option(Expr))
   // f(x, y) where the fn_expr must evaluate to a function.
@@ -118,6 +127,7 @@ fn eval(expr: Expr, env: Env) -> Result(Value, EvalError) {
     Var(name) -> lookup(env, name)
     LiteralBool(b) -> Ok(VBool(b))
     LiteralInt(n) -> Ok(VInt(n))
+    LiteralString(s) -> Ok(VString(s))
     LiteralList(elems, rest) -> eval_list(elems, rest, env)
     Call(fn_expr, operands) ->{
       // YOUR CODE HERE (replace the code below)
@@ -373,6 +383,7 @@ fn wrong_num_args(function_name: String, wanted: Int, got: Int) -> EvalError {
 fn describe(v: Value) -> String {
   case v {
     VList(_) -> "a list"
+    VString(_) -> "a string"
     VData(tag, _) -> "a " <> tag <> " record"
     VFunc(f) -> "the function " <> f.name
     _ -> string.inspect(v)

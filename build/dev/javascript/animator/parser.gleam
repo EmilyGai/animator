@@ -254,6 +254,7 @@ fn convert_expr(expr: glance.Expression, at: Liner) -> Result(Expr, String) {
         Error(_) -> fail("Invalid integer literal: " <> s, location, at)
       }
     }
+    glance.String(_, s) -> Ok(evaluator.LiteralString(s))
     glance.Float(location, _) ->
       fail(
         "Only whole numbers are allowed (this language has no decimals)",

@@ -643,6 +643,9 @@ function convert_expr(expr, at) {
       location,
       at,
     );
+  } else if (expr instanceof $glance.String) {
+    let s = expr.value;
+    return new Ok(new $evaluator.LiteralString(s));
   } else if (expr instanceof $glance.Variable) {
     let $ = expr.name;
     if ($ === "True") {

@@ -278,6 +278,115 @@ export const Shape$CosCurve$2 = (value) => value.amplitude;
 export const Shape$CosCurve$samples = (value) => value.samples;
 export const Shape$CosCurve$3 = (value) => value.samples;
 
+/**
+ * Stroke `shape` in an explicit RGB color (outline only).
+ */
+export class Outline extends $CustomType {
+  constructor(shape, r, g, b) {
+    super();
+    this.shape = shape;
+    this.r = r;
+    this.g = g;
+    this.b = b;
+  }
+}
+export const Shape$Outline = (shape, r, g, b) => new Outline(shape, r, g, b);
+export const Shape$isOutline = (value) => value instanceof Outline;
+export const Shape$Outline$shape = (value) => value.shape;
+export const Shape$Outline$0 = (value) => value.shape;
+export const Shape$Outline$r = (value) => value.r;
+export const Shape$Outline$1 = (value) => value.r;
+export const Shape$Outline$g = (value) => value.g;
+export const Shape$Outline$2 = (value) => value.g;
+export const Shape$Outline$b = (value) => value.b;
+export const Shape$Outline$3 = (value) => value.b;
+
+/**
+ * Fill a closed `shape` with an explicit RGB color (no outline).
+ */
+export class Fill extends $CustomType {
+  constructor(shape, r, g, b) {
+    super();
+    this.shape = shape;
+    this.r = r;
+    this.g = g;
+    this.b = b;
+  }
+}
+export const Shape$Fill = (shape, r, g, b) => new Fill(shape, r, g, b);
+export const Shape$isFill = (value) => value instanceof Fill;
+export const Shape$Fill$shape = (value) => value.shape;
+export const Shape$Fill$0 = (value) => value.shape;
+export const Shape$Fill$r = (value) => value.r;
+export const Shape$Fill$1 = (value) => value.r;
+export const Shape$Fill$g = (value) => value.g;
+export const Shape$Fill$2 = (value) => value.g;
+export const Shape$Fill$b = (value) => value.b;
+export const Shape$Fill$3 = (value) => value.b;
+
+/**
+ * Solid canvas background colour drawn underneath every path.
+ */
+export class Background extends $CustomType {
+  constructor(r, g, b) {
+    super();
+    this.r = r;
+    this.g = g;
+    this.b = b;
+  }
+}
+export const Shape$Background = (r, g, b) => new Background(r, g, b);
+export const Shape$isBackground = (value) => value instanceof Background;
+export const Shape$Background$r = (value) => value.r;
+export const Shape$Background$0 = (value) => value.r;
+export const Shape$Background$g = (value) => value.g;
+export const Shape$Background$1 = (value) => value.g;
+export const Shape$Background$b = (value) => value.b;
+export const Shape$Background$2 = (value) => value.b;
+
+/**
+ * Readable text centred at `center`. `kind` is "title", "caption", or "body".
+ * Optional box fill sits behind the glyphs when `box_filled` is True.
+ */
+export class Text extends $CustomType {
+  constructor(content, kind, center, r, g, b, box_filled, box_r, box_g, box_b) {
+    super();
+    this.content = content;
+    this.kind = kind;
+    this.center = center;
+    this.r = r;
+    this.g = g;
+    this.b = b;
+    this.box_filled = box_filled;
+    this.box_r = box_r;
+    this.box_g = box_g;
+    this.box_b = box_b;
+  }
+}
+export const Shape$Text = (content, kind, center, r, g, b, box_filled, box_r, box_g, box_b) =>
+  new Text(content, kind, center, r, g, b, box_filled, box_r, box_g, box_b);
+export const Shape$isText = (value) => value instanceof Text;
+export const Shape$Text$content = (value) => value.content;
+export const Shape$Text$0 = (value) => value.content;
+export const Shape$Text$kind = (value) => value.kind;
+export const Shape$Text$1 = (value) => value.kind;
+export const Shape$Text$center = (value) => value.center;
+export const Shape$Text$2 = (value) => value.center;
+export const Shape$Text$r = (value) => value.r;
+export const Shape$Text$3 = (value) => value.r;
+export const Shape$Text$g = (value) => value.g;
+export const Shape$Text$4 = (value) => value.g;
+export const Shape$Text$b = (value) => value.b;
+export const Shape$Text$5 = (value) => value.b;
+export const Shape$Text$box_filled = (value) => value.box_filled;
+export const Shape$Text$6 = (value) => value.box_filled;
+export const Shape$Text$box_r = (value) => value.box_r;
+export const Shape$Text$7 = (value) => value.box_r;
+export const Shape$Text$box_g = (value) => value.box_g;
+export const Shape$Text$8 = (value) => value.box_g;
+export const Shape$Text$box_b = (value) => value.box_b;
+export const Shape$Text$9 = (value) => value.box_b;
+
 export class Path extends $CustomType {
   constructor(shape, start, end, thickness) {
     super();

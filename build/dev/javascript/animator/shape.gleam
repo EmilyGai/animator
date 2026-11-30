@@ -34,6 +34,26 @@ pub type Shape {
   SinCurve(x0: Float, x1: Float, amplitude: Float, samples: Float)
   /// Same as SinCurve but with cos.
   CosCurve(x0: Float, x1: Float, amplitude: Float, samples: Float)
+  /// Stroke `shape` in an explicit RGB color (outline only).
+  Outline(shape: Shape, r: Float, g: Float, b: Float)
+  /// Fill a closed `shape` with an explicit RGB color (no outline).
+  Fill(shape: Shape, r: Float, g: Float, b: Float)
+  /// Solid canvas background colour drawn underneath every path.
+  Background(r: Float, g: Float, b: Float)
+  /// Readable text centred at `center`. `kind` is "title", "caption", or "body".
+  /// Optional box fill sits behind the glyphs when `box_filled` is True.
+  Text(
+    content: String,
+    kind: String,
+    center: Point,
+    r: Float,
+    g: Float,
+    b: Float,
+    box_filled: Bool,
+    box_r: Float,
+    box_g: Float,
+    box_b: Float,
+  )
 }
 
 pub type Path {

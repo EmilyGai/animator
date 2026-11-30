@@ -111,6 +111,34 @@ fn functions() -> List(RefEntry) {
       "a straight line in a random color that stays put across redraws",
     ),
     RefEntry(
+      "Outline(shape, color: Color)",
+      "draw `shape` as a coloured outline (not filled)",
+    ),
+    RefEntry(
+      "Fill(shape, color: Color)",
+      "fill a closed shape (circle, ellipse, triangle, rectangle, polygon)",
+    ),
+    RefEntry(
+      "RandomOutline(shape)",
+      "outline `shape` in a random color that stays put across redraws",
+    ),
+    RefEntry(
+      "RandomFill(shape)",
+      "fill a closed shape in a random color that stays put across redraws",
+    ),
+    RefEntry(
+      "Background(color: Color)",
+      "solid canvas colour underneath every path; last one wins",
+    ),
+    RefEntry(
+      "Text(content: String, kind: String, center: Point, color: Color)",
+      "readable text at `center` (default (0, 0)); kind is \"title\", \"caption\", or \"body\"",
+    ),
+    RefEntry(
+      "BoxedText(content, kind, center, color, box_color: Color)",
+      "like Text, with a filled box behind it (pick `box_color`; often match Background)",
+    ),
+    RefEntry(
       "Circle(center: Point, radius: Int)",
       "a circle outline centred at `center`",
     ),

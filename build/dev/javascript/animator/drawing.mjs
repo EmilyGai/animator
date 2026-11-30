@@ -2,10 +2,11 @@
 import * as $int from "../gleam_stdlib/gleam/int.mjs";
 import * as $list from "../gleam_stdlib/gleam/list.mjs";
 import * as $result from "../gleam_stdlib/gleam/result.mjs";
+import * as $string from "../gleam_stdlib/gleam/string.mjs";
 import * as $errors from "./errors.mjs";
 import { BadDrawing, EvalError$PathLimit$const } from "./errors.mjs";
 import * as $evaluator from "./evaluator.mjs";
-import { VData, VInt, VList } from "./evaluator.mjs";
+import { VData, VInt, VList, VString } from "./evaluator.mjs";
 import {
   Ok,
   Error,
@@ -16,12 +17,15 @@ import {
 import * as $limits from "./limits.mjs";
 import * as $shape from "./shape.mjs";
 import {
+  Background,
   Circle,
   ColorLine,
   CosCurve,
   CubicCurve,
   Ellipse,
+  Fill,
   Line,
+  Outline,
   Path,
   Point,
   QuadraticCurve,
@@ -29,6 +33,7 @@ import {
   Rectangle,
   RegularPolygon,
   SinCurve,
+  Text,
   Triangle,
 } from "./shape.mjs";
 
@@ -73,118 +78,7 @@ function to_point(v) {
   }
 }
 
-function mix(a, b) {
-  let n = ((a % 10_007) * 31 + (b % 997) * 17) + 13;
-  let $ = n < 0;
-  if ($) {
-    return $int.negate(n) % 65_521;
-  } else {
-    return n % 65_521;
-  }
-}
-
-/**
- * Stable pseudo-random RGB for RandomColorLine from seed and path index.
- * Uses small modular arithmetic so values stay exact on JavaScript numbers
- * (huge multiplies overflow to floats and were collapsing to black).
- * 
- * @ignore
- */
-function random_rgb(seed, index) {
-  let s0 = mix(seed, index);
-  let s1 = mix(s0, 1);
-  let s2 = mix(s1, 2);
-  return [
-    $int.to_float(40 + (s0 % 216)),
-    $int.to_float(40 + (s1 % 216)),
-    $int.to_float(40 + (s2 % 216)),
-  ];
-}
-
-function clamp_byte(n) {
-  let $ = n < 0;
-  if ($) {
-    return 0;
-  } else {
-    let $1 = n > 255;
-    if ($1) {
-      return 255;
-    } else {
-      return n;
-    }
-  }
-}
-
-function to_rgb(v) {
-  if (v instanceof VData) {
-    let $ = v.fields;
-    if ($ instanceof $Empty) {
-      return new Error(
-        new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
-      );
-    } else {
-      let $1 = $.tail;
-      if ($1 instanceof $Empty) {
-        return new Error(
-          new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
-        );
-      } else {
-        let $2 = $1.tail;
-        if ($2 instanceof $Empty) {
-          return new Error(
-            new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
-          );
-        } else if ($2.tail instanceof $Empty) {
-          let $3 = $.head;
-          if ($3 instanceof VInt) {
-            let $4 = $1.head;
-            if ($4 instanceof VInt) {
-              let $5 = $2.head;
-              if ($5 instanceof VInt && v.tag === "Color") {
-                let r = $3[0];
-                let g = $4[0];
-                let b = $5[0];
-                return new Ok(
-                  [
-                    $int.to_float(clamp_byte(r)),
-                    $int.to_float(clamp_byte(g)),
-                    $int.to_float(clamp_byte(b)),
-                  ],
-                );
-              } else {
-                return new Error(
-                  new BadDrawing(
-                    "expected a Color(r, g, b) with ints in [0, 255]",
-                  ),
-                );
-              }
-            } else {
-              return new Error(
-                new BadDrawing(
-                  "expected a Color(r, g, b) with ints in [0, 255]",
-                ),
-              );
-            }
-          } else {
-            return new Error(
-              new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
-            );
-          }
-        } else {
-          return new Error(
-            new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
-          );
-        }
-      }
-    }
-  } else {
-    return new Error(
-      new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
-    );
-  }
-}
-
-function to_shape(v, color_seed, index) {
+function to_geometry(v) {
   if (v instanceof VData) {
     let $ = v.fields;
     if ($ instanceof $Empty) {
@@ -210,24 +104,6 @@ function to_shape(v, color_seed, index) {
                 return $result.try$(
                   to_point(end),
                   (b) => { return new Ok(new Line(a, b)); },
-                );
-              },
-            );
-          } else if ($3 === "RandomColorLine") {
-            let start = $.head;
-            let end = $1.head;
-            return $result.try$(
-              to_point(start),
-              (a) => {
-                return $result.try$(
-                  to_point(end),
-                  (c) => {
-                    let $4 = random_rgb(color_seed, index);
-                    let r = $4[0];
-                    let g = $4[1];
-                    let blue = $4[2];
-                    return new Ok(new ColorLine(a, c, r, g, blue));
-                  },
                 );
               },
             );
@@ -257,38 +133,15 @@ function to_shape(v, color_seed, index) {
         } else {
           let $3 = $2.tail;
           if ($3 instanceof $Empty) {
-            let $4 = v.tag;
-            if ($4 === "ColorLine") {
-              let start = $.head;
-              let end = $1.head;
-              let color = $2.head;
-              return $result.try$(
-                to_point(start),
-                (a) => {
-                  return $result.try$(
-                    to_point(end),
-                    (c) => {
-                      return $result.try$(
-                        to_rgb(color),
-                        (_use0) => {
-                          let r = _use0[0];
-                          let g = _use0[1];
-                          let blue = _use0[2];
-                          return new Ok(new ColorLine(a, c, r, g, blue));
-                        },
-                      );
-                    },
-                  );
-                },
-              );
-            } else if ($4 === "Ellipse") {
-              let $5 = $1.head;
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let $5 = $2.head;
               if ($5 instanceof VInt) {
-                let $6 = $2.head;
-                if ($6 instanceof VInt) {
+                let $6 = v.tag;
+                if ($6 === "Ellipse") {
                   let center = $.head;
-                  let rx = $5[0];
-                  let ry = $6[0];
+                  let rx = $4[0];
+                  let ry = $5[0];
                   return $result.try$(
                     to_point(center),
                     (c) => {
@@ -301,42 +154,28 @@ function to_shape(v, color_seed, index) {
                       );
                     },
                   );
-                } else {
-                  return new Error(
-                    new BadDrawing("a Path's shape must be a recognized shape"),
-                  );
-                }
-              } else {
-                return new Error(
-                  new BadDrawing("a Path's shape must be a recognized shape"),
-                );
-              }
-            } else if ($4 === "Triangle") {
-              let a = $.head;
-              let b = $1.head;
-              let c = $2.head;
-              return $result.try$(
-                to_point(a),
-                (pa) => {
+                } else if ($6 === "Triangle") {
+                  let a = $.head;
+                  let b = $4;
+                  let c = $5;
                   return $result.try$(
-                    to_point(b),
-                    (pb) => {
+                    to_point(a),
+                    (pa) => {
                       return $result.try$(
-                        to_point(c),
-                        (pc) => { return new Ok(new Triangle(pa, pb, pc)); },
+                        to_point(b),
+                        (pb) => {
+                          return $result.try$(
+                            to_point(c),
+                            (pc) => { return new Ok(new Triangle(pa, pb, pc)); },
+                          );
+                        },
                       );
                     },
                   );
-                },
-              );
-            } else if ($4 === "Rectangle") {
-              let $5 = $1.head;
-              if ($5 instanceof VInt) {
-                let $6 = $2.head;
-                if ($6 instanceof VInt) {
+                } else if ($6 === "Rectangle") {
                   let center = $.head;
-                  let width = $5[0];
-                  let height = $6[0];
+                  let width = $4[0];
+                  let height = $5[0];
                   return $result.try$(
                     to_point(center),
                     (c) => {
@@ -349,24 +188,10 @@ function to_shape(v, color_seed, index) {
                       );
                     },
                   );
-                } else {
-                  return new Error(
-                    new BadDrawing("a Path's shape must be a recognized shape"),
-                  );
-                }
-              } else {
-                return new Error(
-                  new BadDrawing("a Path's shape must be a recognized shape"),
-                );
-              }
-            } else if ($4 === "RegularPolygon") {
-              let $5 = $1.head;
-              if ($5 instanceof VInt) {
-                let $6 = $2.head;
-                if ($6 instanceof VInt) {
+                } else if ($6 === "RegularPolygon") {
                   let center = $.head;
-                  let sides = $5[0];
-                  let radius = $6[0];
+                  let sides = $4[0];
+                  let radius = $5[0];
                   return $result.try$(
                     to_point(center),
                     (c) => {
@@ -384,11 +209,47 @@ function to_shape(v, color_seed, index) {
                     new BadDrawing("a Path's shape must be a recognized shape"),
                   );
                 }
+              } else if (v.tag === "Triangle") {
+                let a = $.head;
+                let b = $4;
+                let c = $5;
+                return $result.try$(
+                  to_point(a),
+                  (pa) => {
+                    return $result.try$(
+                      to_point(b),
+                      (pb) => {
+                        return $result.try$(
+                          to_point(c),
+                          (pc) => { return new Ok(new Triangle(pa, pb, pc)); },
+                        );
+                      },
+                    );
+                  },
+                );
               } else {
                 return new Error(
                   new BadDrawing("a Path's shape must be a recognized shape"),
                 );
               }
+            } else if (v.tag === "Triangle") {
+              let a = $.head;
+              let b = $4;
+              let c = $2.head;
+              return $result.try$(
+                to_point(a),
+                (pa) => {
+                  return $result.try$(
+                    to_point(b),
+                    (pb) => {
+                      return $result.try$(
+                        to_point(c),
+                        (pc) => { return new Ok(new Triangle(pa, pb, pc)); },
+                      );
+                    },
+                  );
+                },
+              );
             } else {
               return new Error(
                 new BadDrawing("a Path's shape must be a recognized shape"),
@@ -537,6 +398,414 @@ function to_shape(v, color_seed, index) {
   }
 }
 
+function mix(a, b) {
+  let n = ((a % 10_007) * 31 + (b % 997) * 17) + 13;
+  let $ = n < 0;
+  if ($) {
+    return $int.negate(n) % 65_521;
+  } else {
+    return n % 65_521;
+  }
+}
+
+/**
+ * Stable pseudo-random RGB for random-color constructors from seed and path
+ * index. Uses small modular arithmetic so values stay exact on JavaScript
+ * numbers (huge multiplies overflow to floats and were collapsing to black).
+ * 
+ * @ignore
+ */
+function random_rgb(seed, index) {
+  let s0 = mix(seed, index);
+  let s1 = mix(s0, 1);
+  let s2 = mix(s1, 2);
+  return [
+    $int.to_float(40 + (s0 % 216)),
+    $int.to_float(40 + (s1 % 216)),
+    $int.to_float(40 + (s2 % 216)),
+  ];
+}
+
+function clamp_byte(n) {
+  let $ = n < 0;
+  if ($) {
+    return 0;
+  } else {
+    let $1 = n > 255;
+    if ($1) {
+      return 255;
+    } else {
+      return n;
+    }
+  }
+}
+
+function to_rgb(v) {
+  if (v instanceof VData) {
+    let $ = v.fields;
+    if ($ instanceof $Empty) {
+      return new Error(
+        new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+      );
+    } else {
+      let $1 = $.tail;
+      if ($1 instanceof $Empty) {
+        return new Error(
+          new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+        );
+      } else {
+        let $2 = $1.tail;
+        if ($2 instanceof $Empty) {
+          return new Error(
+            new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+          );
+        } else if ($2.tail instanceof $Empty) {
+          let $3 = $.head;
+          if ($3 instanceof VInt) {
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let $5 = $2.head;
+              if ($5 instanceof VInt && v.tag === "Color") {
+                let r = $3[0];
+                let g = $4[0];
+                let b = $5[0];
+                return new Ok(
+                  [
+                    $int.to_float(clamp_byte(r)),
+                    $int.to_float(clamp_byte(g)),
+                    $int.to_float(clamp_byte(b)),
+                  ],
+                );
+              } else {
+                return new Error(
+                  new BadDrawing(
+                    "expected a Color(r, g, b) with ints in [0, 255]",
+                  ),
+                );
+              }
+            } else {
+              return new Error(
+                new BadDrawing(
+                  "expected a Color(r, g, b) with ints in [0, 255]",
+                ),
+              );
+            }
+          } else {
+            return new Error(
+              new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+            );
+          }
+        } else {
+          return new Error(
+            new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+          );
+        }
+      }
+    }
+  } else {
+    return new Error(
+      new BadDrawing("expected a Color(r, g, b) with ints in [0, 255]"),
+    );
+  }
+}
+
+function normalize_text_kind(kind) {
+  let $ = $string.lowercase(kind);
+  if ($ === "title") {
+    return new Ok("title");
+  } else if ($ === "caption") {
+    return new Ok("caption");
+  } else if ($ === "body") {
+    return new Ok("body");
+  } else {
+    return new Error(
+      new BadDrawing("Text kind must be \"title\", \"caption\", or \"body\""),
+    );
+  }
+}
+
+function require_fillable(s) {
+  if (s instanceof Circle) {
+    return new Ok(undefined);
+  } else if (s instanceof Ellipse) {
+    return new Ok(undefined);
+  } else if (s instanceof Triangle) {
+    return new Ok(undefined);
+  } else if (s instanceof Rectangle) {
+    return new Ok(undefined);
+  } else if (s instanceof RegularPolygon) {
+    return new Ok(undefined);
+  } else {
+    return new Error(
+      new BadDrawing(
+        "Fill needs a closed shape (Circle, Ellipse, Triangle, Rectangle, or RegularPolygon)",
+      ),
+    );
+  }
+}
+
+function to_shape(v, color_seed, index) {
+  if (v instanceof VData) {
+    let $ = v.fields;
+    if ($ instanceof $Empty) {
+      return to_geometry(v);
+    } else {
+      let $1 = $.tail;
+      if ($1 instanceof $Empty) {
+        let $2 = v.tag;
+        if ($2 === "RandomOutline") {
+          let inner = $.head;
+          return $result.try$(
+            to_geometry(inner),
+            (s) => {
+              let $3 = random_rgb(color_seed, index);
+              let r = $3[0];
+              let g = $3[1];
+              let blue = $3[2];
+              return new Ok(new Outline(s, r, g, blue));
+            },
+          );
+        } else if ($2 === "RandomFill") {
+          let inner = $.head;
+          return $result.try$(
+            to_geometry(inner),
+            (s) => {
+              return $result.try$(
+                require_fillable(s),
+                (_) => {
+                  let $3 = random_rgb(color_seed, index);
+                  let r = $3[0];
+                  let g = $3[1];
+                  let blue = $3[2];
+                  return new Ok(new Fill(s, r, g, blue));
+                },
+              );
+            },
+          );
+        } else if ($2 === "Background") {
+          let color = $.head;
+          return $result.try$(
+            to_rgb(color),
+            (_use0) => {
+              let r = _use0[0];
+              let g = _use0[1];
+              let blue = _use0[2];
+              return new Ok(new Background(r, g, blue));
+            },
+          );
+        } else {
+          return to_geometry(v);
+        }
+      } else {
+        let $2 = $1.tail;
+        if ($2 instanceof $Empty) {
+          let $3 = v.tag;
+          if ($3 === "Outline") {
+            let inner = $.head;
+            let color = $1.head;
+            return $result.try$(
+              to_geometry(inner),
+              (s) => {
+                return $result.try$(
+                  to_rgb(color),
+                  (_use0) => {
+                    let r = _use0[0];
+                    let g = _use0[1];
+                    let blue = _use0[2];
+                    return new Ok(new Outline(s, r, g, blue));
+                  },
+                );
+              },
+            );
+          } else if ($3 === "Fill") {
+            let inner = $.head;
+            let color = $1.head;
+            return $result.try$(
+              to_geometry(inner),
+              (s) => {
+                return $result.try$(
+                  require_fillable(s),
+                  (_) => {
+                    return $result.try$(
+                      to_rgb(color),
+                      (_use0) => {
+                        let r = _use0[0];
+                        let g = _use0[1];
+                        let blue = _use0[2];
+                        return new Ok(new Fill(s, r, g, blue));
+                      },
+                    );
+                  },
+                );
+              },
+            );
+          } else if ($3 === "RandomColorLine") {
+            let start = $.head;
+            let end = $1.head;
+            return $result.try$(
+              to_point(start),
+              (a) => {
+                return $result.try$(
+                  to_point(end),
+                  (c) => {
+                    let $4 = random_rgb(color_seed, index);
+                    let r = $4[0];
+                    let g = $4[1];
+                    let blue = $4[2];
+                    return new Ok(new ColorLine(a, c, r, g, blue));
+                  },
+                );
+              },
+            );
+          } else {
+            return to_geometry(v);
+          }
+        } else {
+          let $3 = $2.tail;
+          if ($3 instanceof $Empty) {
+            if (v.tag === "ColorLine") {
+              let start = $.head;
+              let end = $1.head;
+              let color = $2.head;
+              return $result.try$(
+                to_point(start),
+                (a) => {
+                  return $result.try$(
+                    to_point(end),
+                    (c) => {
+                      return $result.try$(
+                        to_rgb(color),
+                        (_use0) => {
+                          let r = _use0[0];
+                          let g = _use0[1];
+                          let blue = _use0[2];
+                          return new Ok(new ColorLine(a, c, r, g, blue));
+                        },
+                      );
+                    },
+                  );
+                },
+              );
+            } else {
+              return to_geometry(v);
+            }
+          } else {
+            let $4 = $3.tail;
+            if ($4 instanceof $Empty) {
+              let $5 = $.head;
+              if ($5 instanceof VString) {
+                let $6 = $1.head;
+                if ($6 instanceof VString && v.tag === "Text") {
+                  let center = $2.head;
+                  let color = $3.head;
+                  let content = $5[0];
+                  let kind = $6[0];
+                  return $result.try$(
+                    to_point(center),
+                    (c) => {
+                      return $result.try$(
+                        to_rgb(color),
+                        (_use0) => {
+                          let r = _use0[0];
+                          let g = _use0[1];
+                          let blue = _use0[2];
+                          return $result.try$(
+                            normalize_text_kind(kind),
+                            (k) => {
+                              return new Ok(
+                                new Text(
+                                  content,
+                                  k,
+                                  c,
+                                  r,
+                                  g,
+                                  blue,
+                                  false,
+                                  0.0,
+                                  0.0,
+                                  0.0,
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  );
+                } else {
+                  return to_geometry(v);
+                }
+              } else {
+                return to_geometry(v);
+              }
+            } else if ($4.tail instanceof $Empty) {
+              let $5 = $.head;
+              if ($5 instanceof VString) {
+                let $6 = $1.head;
+                if ($6 instanceof VString && v.tag === "BoxedText") {
+                  let center = $2.head;
+                  let color = $3.head;
+                  let box_color = $4.head;
+                  let content = $5[0];
+                  let kind = $6[0];
+                  return $result.try$(
+                    to_point(center),
+                    (c) => {
+                      return $result.try$(
+                        to_rgb(color),
+                        (_use0) => {
+                          let r = _use0[0];
+                          let g = _use0[1];
+                          let blue = _use0[2];
+                          return $result.try$(
+                            to_rgb(box_color),
+                            (_use0) => {
+                              let br = _use0[0];
+                              let bg = _use0[1];
+                              let bb = _use0[2];
+                              return $result.try$(
+                                normalize_text_kind(kind),
+                                (k) => {
+                                  return new Ok(
+                                    new Text(
+                                      content,
+                                      k,
+                                      c,
+                                      r,
+                                      g,
+                                      blue,
+                                      true,
+                                      br,
+                                      bg,
+                                      bb,
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  );
+                } else {
+                  return to_geometry(v);
+                }
+              } else {
+                return to_geometry(v);
+              }
+            } else {
+              return to_geometry(v);
+            }
+          }
+        }
+      }
+    }
+  } else {
+    return to_geometry(v);
+  }
+}
+
 function to_path(v, color_seed, index) {
   if (v instanceof VData) {
     let $ = v.fields;
@@ -616,8 +885,9 @@ function to_path(v, color_seed, index) {
  * Call the program's draw function on shape_slider, returning its list of
  * paths or the evaluation error, so the app can show failures.
  *
- * `color_seed` picks RandomColorLine colors. Keep the seed fixed so colors
- * stay the same across shape-slider moves, code edits, restart, pause, and reset.
+ * `color_seed` picks RandomColorLine / RandomFill / RandomOutline colors.
+ * Keep the seed fixed so colors stay the same across shape-slider moves,
+ * code edits, Restart, and Pause; Reset picks a new seed.
  */
 export function try_draw(shape_slider, global, color_seed) {
   let $ = $evaluator.run(

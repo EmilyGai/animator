@@ -12,7 +12,8 @@
 
 let canvas = null;
 let ctx = null;
-// { paths: [{ pts: Float64Array [x0,y0,...], thickness, color, start, end }] }
+// { paths: [{ pts, thickness, color, start, end, style }], endClock, background }
+// background is an CSS color string or null (clear to the page behind the canvas).
 let drawing = null;
 let rate = 1; // a multiple of normal speed; negative plays the drawing backward
 let clock = 0; // the drawing's time, in tenths of a second, in [0, endClock]
@@ -30,7 +31,14 @@ const MAX_FRAMES_WITHOUT_CANVAS = 600;
 // the per-frame draw loop touches only contiguous numbers.
 export function setDrawing(pathList) {
   const paths = [];
+  // Last Background wins; drawn underneath every path.
+  let background = null;
   for (const p of pathList) {
+    const style = p.style || "stroke";
+    if (style === "background") {
+      background = p.color;
+      continue;
+    }
     const flat = [];
     for (const q of p.points) flat.push(q.x, q.y);
     paths.push({
@@ -39,13 +47,17 @@ export function setDrawing(pathList) {
       color: p.color,
       start: p.start,
       end: p.end,
+      style,
+      text: p.text || "",
+      kind: p.kind || "body",
+      box_color: p.box_color || "",
     });
   }
   // Keep the current clock across drawing swaps: dragging the shape slider on an
   // already-finished drawing shows the new shape complete, rather than restarting.
   // `endClock` is the moment the last path finishes drawing, past which the frame
   // loop holds time still (see frame).
-  drawing = { paths, endClock: drawingEndClock(paths) };
+  drawing = { paths, endClock: drawingEndClock(paths), background };
   if (!running) {
     running = true;
     lastTs = performance.now();
@@ -140,7 +152,12 @@ function render() {
   const w = canvas.width;
   const h = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, w, h);
+  if (drawing.background) {
+    ctx.fillStyle = drawing.background;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    ctx.clearRect(0, 0, w, h);
+  }
   // Draw functions work in a 0..1000 world centred on the origin: scale it to
   // fill the canvas and translate (0, 0) to the middle, so positive coordinates
   // run toward the bottom-right corner.
@@ -179,6 +196,10 @@ function clamp(x, lo, hi) {
 // Stroke the first `u` fraction of a path's polyline, interpolating the final
 // partial segment so the curve reveals smoothly rather than a vertex at a time.
 function drawUpToU(p, u) {
+  if (p.style === "text") {
+    drawText(p, u);
+    return;
+  }
   const pts = p.pts;
   const count = pts.length / 2;
   if (count < 2) return;
@@ -196,8 +217,48 @@ function drawUpToU(p, u) {
     const by = pts[2 * k + 3];
     ctx.lineTo(ax + (bx - ax) * frac, ay + (by - ay) * frac);
   }
-  ctx.lineWidth = p.thickness;
-  ctx.strokeStyle = p.color;
-  ctx.stroke();
+  if (p.style === "fill") {
+    ctx.closePath();
+    ctx.fillStyle = p.color;
+    ctx.fill();
+  } else {
+    ctx.lineWidth = p.thickness;
+    ctx.strokeStyle = p.color;
+    ctx.stroke();
+  }
+}
+
+function textFont(kind) {
+  if (kind === "title") return 'bold 56px Georgia, "Times New Roman", serif';
+  if (kind === "caption") return 'italic 24px Georgia, "Times New Roman", serif';
+  return '32px "Segoe UI", system-ui, sans-serif';
+}
+
+// Fade text in with u; optional box_color draws a padded rect behind the glyphs.
+function drawText(p, u) {
+  if (u <= 0) return;
+  const pts = p.pts;
+  if (pts.length < 2) return;
+  const x = pts[0];
+  const y = pts[1];
+  ctx.save();
+  ctx.globalAlpha = u;
+  ctx.font = textFont(p.kind);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const metrics = ctx.measureText(p.text || "");
+  const ascent = metrics.actualBoundingBoxAscent || 20;
+  const descent = metrics.actualBoundingBoxDescent || 8;
+  const padX = 18;
+  const padY = 12;
+  const w = Math.max(metrics.width, 1) + padX * 2;
+  const h = ascent + descent + padY * 2;
+  if (p.box_color) {
+    ctx.fillStyle = p.box_color;
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  }
+  ctx.fillStyle = p.color;
+  ctx.fillText(p.text || "", x, y);
+  ctx.restore();
 }
 

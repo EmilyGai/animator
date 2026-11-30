@@ -18,35 +18,52 @@ import {
 import { sin, cos, pi } from "./math_ffi.mjs";
 import * as $shape from "./shape.mjs";
 import {
+  Background,
   Circle,
   ColorLine,
   CosCurve,
   CubicCurve,
   Ellipse,
+  Fill,
   Line,
+  Outline,
+  Path,
   Point,
   QuadraticCurve,
   QuarticCurve,
   Rectangle,
   RegularPolygon,
   SinCurve,
+  Text,
   Triangle,
 } from "./shape.mjs";
 
 export { reset_clock, restart_clock, set_drawing, set_speed };
 
 export class RenderPath extends $CustomType {
-  constructor(points, thickness, color, start, end) {
+  constructor(points, thickness, color, start, end, style, text, kind, box_color) {
     super();
     this.points = points;
     this.thickness = thickness;
     this.color = color;
     this.start = start;
     this.end = end;
+    this.style = style;
+    this.text = text;
+    this.kind = kind;
+    this.box_color = box_color;
   }
 }
-export const RenderPath$RenderPath = (points, thickness, color, start, end) =>
-  new RenderPath(points, thickness, color, start, end);
+export const RenderPath$RenderPath = (points, thickness, color, start, end, style, text, kind, box_color) =>
+  new RenderPath(points,
+  thickness,
+  color,
+  start,
+  end,
+  style,
+  text,
+  kind,
+  box_color);
 export const RenderPath$isRenderPath = (value) => value instanceof RenderPath;
 export const RenderPath$RenderPath$points = (value) => value.points;
 export const RenderPath$RenderPath$0 = (value) => value.points;
@@ -58,6 +75,14 @@ export const RenderPath$RenderPath$start = (value) => value.start;
 export const RenderPath$RenderPath$3 = (value) => value.start;
 export const RenderPath$RenderPath$end = (value) => value.end;
 export const RenderPath$RenderPath$4 = (value) => value.end;
+export const RenderPath$RenderPath$style = (value) => value.style;
+export const RenderPath$RenderPath$5 = (value) => value.style;
+export const RenderPath$RenderPath$text = (value) => value.text;
+export const RenderPath$RenderPath$6 = (value) => value.text;
+export const RenderPath$RenderPath$kind = (value) => value.kind;
+export const RenderPath$RenderPath$7 = (value) => value.kind;
+export const RenderPath$RenderPath$box_color = (value) => value.box_color;
+export const RenderPath$RenderPath$8 = (value) => value.box_color;
 
 function list_range_go(loop$lo, loop$hi, loop$acc) {
   while (true) {
@@ -118,7 +143,17 @@ function wave_points(x0, x1, amplitude, samples, use_sin) {
 }
 
 function stroked(points, path, color) {
-  return new RenderPath(points, path.thickness, color, path.start, path.end);
+  return new RenderPath(
+    points,
+    path.thickness,
+    color,
+    path.start,
+    path.end,
+    "stroke",
+    "",
+    "",
+    "",
+  );
 }
 
 function pow_int(base, degree) {
@@ -238,6 +273,34 @@ function rgb_css(r, g, b) {
   )) + ", ") + $int.to_string($float.round(b))) + ")";
 }
 
+function styled(base, color, style) {
+  return new RenderPath(
+    base.points,
+    base.thickness,
+    color,
+    base.start,
+    base.end,
+    style,
+    base.text,
+    base.kind,
+    base.box_color,
+  );
+}
+
+function blank_path(color, style) {
+  return new RenderPath(
+    $List$Empty$const,
+    0.0,
+    color,
+    0.0,
+    0.0,
+    style,
+    "",
+    "",
+    "",
+  );
+}
+
 export function render_path(path, default_color) {
   let $ = path.shape;
   if ($ instanceof Line) {
@@ -249,6 +312,10 @@ export function render_path(path, default_color) {
       default_color,
       path.start,
       path.end,
+      "stroke",
+      "",
+      "",
+      "",
     );
   } else if ($ instanceof ColorLine) {
     let a = $.start;
@@ -262,6 +329,10 @@ export function render_path(path, default_color) {
       rgb_css(r, g, b_chan),
       path.start,
       path.end,
+      "stroke",
+      "",
+      "",
+      "",
     );
   } else if ($ instanceof Circle) {
     let center = $.center;
@@ -339,7 +410,7 @@ export function render_path(path, default_color) {
       path,
       default_color,
     );
-  } else {
+  } else if ($ instanceof CosCurve) {
     let x0 = $.x0;
     let x1 = $.x1;
     let amplitude = $.amplitude;
@@ -348,6 +419,66 @@ export function render_path(path, default_color) {
       wave_points(x0, x1, amplitude, $float.round(samples), false),
       path,
       default_color,
+    );
+  } else if ($ instanceof Outline) {
+    let inner = $.shape;
+    let r = $.r;
+    let g = $.g;
+    let b_chan = $.b;
+    return styled(
+      render_path(
+        new Path(inner, path.start, path.end, path.thickness),
+        default_color,
+      ),
+      rgb_css(r, g, b_chan),
+      "stroke",
+    );
+  } else if ($ instanceof Fill) {
+    let inner = $.shape;
+    let r = $.r;
+    let g = $.g;
+    let b_chan = $.b;
+    return styled(
+      render_path(
+        new Path(inner, path.start, path.end, path.thickness),
+        default_color,
+      ),
+      rgb_css(r, g, b_chan),
+      "fill",
+    );
+  } else if ($ instanceof Background) {
+    let r = $.r;
+    let g = $.g;
+    let b_chan = $.b;
+    return blank_path(rgb_css(r, g, b_chan), "background");
+  } else {
+    let content = $.content;
+    let kind = $.kind;
+    let center = $.center;
+    let r = $.r;
+    let g = $.g;
+    let b_chan = $.b;
+    let box_filled = $.box_filled;
+    let br = $.box_r;
+    let bg = $.box_g;
+    let bb = $.box_b;
+    let _block;
+    if (box_filled) {
+      _block = rgb_css(br, bg, bb);
+    } else {
+      _block = "";
+    }
+    let box = _block;
+    return new RenderPath(
+      listPrepend(center, listPrepend(center, $List$Empty$const)),
+      path.thickness,
+      rgb_css(r, g, b_chan),
+      path.start,
+      path.end,
+      "text",
+      content,
+      kind,
+      box,
     );
   }
 }

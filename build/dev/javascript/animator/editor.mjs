@@ -158,6 +158,34 @@ function functions() {
       "a straight line in a random color that stays put across redraws",
     ),
     new RefEntry(
+      "Outline(shape, color: Color)",
+      "draw `shape` as a coloured outline (not filled)",
+    ),
+    new RefEntry(
+      "Fill(shape, color: Color)",
+      "fill a closed shape (circle, ellipse, triangle, rectangle, polygon)",
+    ),
+    new RefEntry(
+      "RandomOutline(shape)",
+      "outline `shape` in a random color that stays put across redraws",
+    ),
+    new RefEntry(
+      "RandomFill(shape)",
+      "fill a closed shape in a random color that stays put across redraws",
+    ),
+    new RefEntry(
+      "Background(color: Color)",
+      "solid canvas colour underneath every path; last one wins",
+    ),
+    new RefEntry(
+      "Text(content: String, kind: String, center: Point, color: Color)",
+      "readable text at `center` (default (0, 0)); kind is \"title\", \"caption\", or \"body\"",
+    ),
+    new RefEntry(
+      "BoxedText(content, kind, center, color, box_color: Color)",
+      "like Text, with a filled box behind it (pick `box_color`; often match Background)",
+    ),
+    new RefEntry(
       "Circle(center: Point, radius: Int)",
       "a circle outline centred at `center`",
     ),

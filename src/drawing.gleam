@@ -4,22 +4,24 @@
 //// The user's integers become the Float fields the geometry needs.
 
 import errors.{type EvalError, BadDrawing, PathLimit}
-import evaluator.{type GlobalFrame, type Value, VData, VInt, VList}
+import evaluator.{type GlobalFrame, type Value, VData, VInt, VList, VString}
 import gleam/int
 import gleam/list
 import gleam/result
+import gleam/string
 import limits
 import shape.{
-  type Path, type Point, type Shape, Circle, ColorLine, CosCurve, CubicCurve,
-  Ellipse, Line, Path, Point, QuadraticCurve, QuarticCurve, Rectangle,
-  RegularPolygon, SinCurve, Triangle,
+  type Path, type Point, type Shape, Background, Circle, ColorLine, CosCurve,
+  CubicCurve, Ellipse, Fill, Line, Outline, Path, Point, QuadraticCurve,
+  QuarticCurve, Rectangle, RegularPolygon, SinCurve, Text, Triangle,
 }
 
 /// Call the program's draw function on shape_slider, returning its list of
 /// paths or the evaluation error, so the app can show failures.
 ///
-/// `color_seed` picks RandomColorLine colors. Keep the seed fixed so colors
-/// stay the same across shape-slider moves, code edits, restart, pause, and reset.
+/// `color_seed` picks RandomColorLine / RandomFill / RandomOutline colors.
+/// Keep the seed fixed so colors stay the same across shape-slider moves,
+/// code edits, Restart, and Pause; Reset picks a new seed.
 pub fn try_draw(
   shape_slider: Int,
   global: GlobalFrame,
@@ -62,10 +64,45 @@ fn to_shape(
   index: Int,
 ) -> Result(Shape, EvalError) {
   case v {
-    VData("Line", [start, end]) -> {
-      use a <- result.try(to_point(start))
-      use b <- result.try(to_point(end))
-      Ok(Line(a, b))
+    VData("Outline", [inner, color]) -> {
+      use s <- result.try(to_geometry(inner))
+      use #(r, g, blue) <- result.try(to_rgb(color))
+      Ok(Outline(s, r, g, blue))
+    }
+    VData("Fill", [inner, color]) -> {
+      use s <- result.try(to_geometry(inner))
+      use _ <- result.try(require_fillable(s))
+      use #(r, g, blue) <- result.try(to_rgb(color))
+      Ok(Fill(s, r, g, blue))
+    }
+    // Deterministic from color_seed + path index so redraws keep the palette.
+    VData("RandomOutline", [inner]) -> {
+      use s <- result.try(to_geometry(inner))
+      let #(r, g, blue) = random_rgb(color_seed, index)
+      Ok(Outline(s, r, g, blue))
+    }
+    VData("RandomFill", [inner]) -> {
+      use s <- result.try(to_geometry(inner))
+      use _ <- result.try(require_fillable(s))
+      let #(r, g, blue) = random_rgb(color_seed, index)
+      Ok(Fill(s, r, g, blue))
+    }
+    VData("Background", [color]) -> {
+      use #(r, g, blue) <- result.try(to_rgb(color))
+      Ok(Background(r, g, blue))
+    }
+    VData("Text", [VString(content), VString(kind), center, color]) -> {
+      use c <- result.try(to_point(center))
+      use #(r, g, blue) <- result.try(to_rgb(color))
+      use k <- result.try(normalize_text_kind(kind))
+      Ok(Text(content, k, c, r, g, blue, False, 0.0, 0.0, 0.0))
+    }
+    VData("BoxedText", [VString(content), VString(kind), center, color, box_color]) -> {
+      use c <- result.try(to_point(center))
+      use #(r, g, blue) <- result.try(to_rgb(color))
+      use #(br, bg, bb) <- result.try(to_rgb(box_color))
+      use k <- result.try(normalize_text_kind(kind))
+      Ok(Text(content, k, c, r, g, blue, True, br, bg, bb))
     }
     VData("ColorLine", [start, end, color]) -> {
       use a <- result.try(to_point(start))
@@ -73,12 +110,22 @@ fn to_shape(
       use #(r, g, blue) <- result.try(to_rgb(color))
       Ok(ColorLine(a, c, r, g, blue))
     }
-    // Deterministic from color_seed + path index so redraws keep the palette.
     VData("RandomColorLine", [start, end]) -> {
       use a <- result.try(to_point(start))
       use c <- result.try(to_point(end))
       let #(r, g, blue) = random_rgb(color_seed, index)
       Ok(ColorLine(a, c, r, g, blue))
+    }
+    _ -> to_geometry(v)
+  }
+}
+
+fn to_geometry(v: Value) -> Result(Shape, EvalError) {
+  case v {
+    VData("Line", [start, end]) -> {
+      use a <- result.try(to_point(start))
+      use b <- result.try(to_point(end))
+      Ok(Line(a, b))
     }
     VData("Circle", [center, VInt(radius)]) -> {
       use c <- result.try(to_point(center))
@@ -158,6 +205,29 @@ fn to_shape(
   }
 }
 
+fn normalize_text_kind(kind: String) -> Result(String, EvalError) {
+  case string.lowercase(kind) {
+    "title" -> Ok("title")
+    "caption" -> Ok("caption")
+    "body" -> Ok("body")
+    _ ->
+      Error(BadDrawing(
+        "Text kind must be \"title\", \"caption\", or \"body\"",
+      ))
+  }
+}
+
+fn require_fillable(s: Shape) -> Result(Nil, EvalError) {
+  case s {
+    Circle(_, _) | Ellipse(_, _, _) | Triangle(_, _, _) | Rectangle(_, _, _)
+    | RegularPolygon(_, _, _) -> Ok(Nil)
+    _ ->
+      Error(BadDrawing(
+        "Fill needs a closed shape (Circle, Ellipse, Triangle, Rectangle, or RegularPolygon)",
+      ))
+  }
+}
+
 fn int_max(a: Int, b: Int) -> Int {
   case a > b {
     True -> a
@@ -196,9 +266,9 @@ fn clamp_byte(n: Int) -> Int {
   }
 }
 
-/// Stable pseudo-random RGB for RandomColorLine from seed and path index.
-/// Uses small modular arithmetic so values stay exact on JavaScript numbers
-/// (huge multiplies overflow to floats and were collapsing to black).
+/// Stable pseudo-random RGB for random-color constructors from seed and path
+/// index. Uses small modular arithmetic so values stay exact on JavaScript
+/// numbers (huge multiplies overflow to floats and were collapsing to black).
 fn random_rgb(seed: Int, index: Int) -> #(Float, Float, Float) {
   let s0 = mix(seed, index)
   let s1 = mix(s0, 1)
