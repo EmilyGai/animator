@@ -123,3 +123,96 @@ export function openUrl(url) {
     console.error(`Couldn't open URL: ${error.message}`);
   }
 }
+
+// ── Short-ID card hosting (dpaste.com; CORS OK for localhost + GitHub Pages) ─
+
+const dpasteApi = "https://dpaste.com/api/v2/";
+
+/** Pull a paste id from a dpaste URL or bare id string. */
+function pasteIdFromUrl(loc) {
+  const raw = String(loc ?? "").trim();
+  if (!raw) return "";
+  // https://dpaste.com/ABC123 or ABC123.txt → ABC123
+  const parts = raw.replace(/\/+$/, "").split("/");
+  let id = parts[parts.length - 1] || "";
+  if (id.endsWith(".txt")) id = id.slice(0, -4);
+  return id;
+}
+
+/**
+ * Upload card JSON; on success calls onOk(id), else onErr(message).
+ * Gleam passes function callbacks from an effect.
+ */
+export function uploadCardJson(jsonText, onOk, onErr) {
+  const ok = typeof onOk === "function" ? onOk : () => {};
+  const err = typeof onErr === "function" ? onErr : () => {};
+  const body = String(jsonText ?? "");
+  if (!body) {
+    err("Nothing to upload");
+    return;
+  }
+  if (!globalThis.fetch) {
+    err("Sharing needs a browser with fetch()");
+    return;
+  }
+  const form = new FormData();
+  form.append("content", body);
+  form.append("syntax", "json");
+  form.append("expiry_days", "365");
+  globalThis
+    .fetch(dpasteApi, {
+      method: "POST",
+      body: form,
+    })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`Upload failed (${response.status})`);
+      }
+      const loc =
+        response.headers.get("Location") ||
+        response.headers.get("location") ||
+        (await response.text());
+      const id = pasteIdFromUrl(loc);
+      if (!id) {
+        throw new Error("Upload succeeded but no share id was returned");
+      }
+      ok(id);
+    })
+    .catch((error) => {
+      err(String(error?.message ?? error ?? "Upload failed"));
+    });
+}
+
+/**
+ * Fetch card JSON by short id; on success calls onOk(jsonText), else onErr.
+ */
+export function fetchCardJson(id, onOk, onErr) {
+  const ok = typeof onOk === "function" ? onOk : () => {};
+  const err = typeof onErr === "function" ? onErr : () => {};
+  const pasteId = pasteIdFromUrl(id);
+  if (!pasteId) {
+    err("Missing share id");
+    return;
+  }
+  if (!globalThis.fetch) {
+    err("Opening a shared card needs a browser with fetch()");
+    return;
+  }
+  globalThis
+    .fetch(`https://dpaste.com/${encodeURIComponent(pasteId)}.txt`, {
+      method: "GET",
+    })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`Couldn't load card (${response.status})`);
+      }
+      const text = await response.text();
+      if (!text) {
+        throw new Error("Shared card was empty");
+      }
+      ok(text);
+    })
+    .catch((error) => {
+      err(String(error?.message ?? error ?? "Couldn't load card"));
+    });
+}

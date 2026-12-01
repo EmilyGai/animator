@@ -1,5 +1,6 @@
-//// Shareable greeting cards: cover + message pages packed into a URL hash.
-//// Recipients open the link in view-only mode; no backend required.
+//// Shareable greeting cards: cover + message pages.
+//// Short share links store a dpaste.com id in `#card=<id>`; recipients fetch
+//// the payload. Legacy `#card={…}` inline JSON hashes still open.
 
 import data
 import gleam/dynamic/decode
@@ -45,8 +46,11 @@ pub type Card {
 /// Prefix inside `location.hash` for share links (`#card=…`).
 pub const hash_prefix = "#card="
 
-/// Soft limit: many browsers struggle past ~8k characters in a URL.
-pub const max_share_url_chars = 7500
+/// What `#card=` contains: full JSON (legacy) or a hosted short id.
+pub type HashKind {
+  Inline(Card)
+  Remote(String)
+}
 
 pub fn empty_card() -> Card {
   Card(title: "", pages: [], page_index: 0)
@@ -146,10 +150,10 @@ pub fn load_draft() -> Result(Card, Nil) {
   |> result.replace_error(Nil)
 }
 
-/// Parse `#card=…` (or `card=…`) from a location hash into a Card.
-pub fn parse_hash(hash: String) -> Result(Card, Nil) {
+/// Extract the `#card=` body from a location hash, or `""`.
+pub fn hash_body(hash: String) -> String {
   let trimmed = string.trim(hash)
-  let body = case string.starts_with(trimmed, hash_prefix) {
+  case string.starts_with(trimmed, hash_prefix) {
     True -> string.drop_start(trimmed, string.length(hash_prefix))
     False ->
       case string.starts_with(trimmed, "card=") {
@@ -161,29 +165,51 @@ pub fn parse_hash(hash: String) -> Result(Card, Nil) {
           }
       }
   }
-  case body {
+}
+
+/// Classify a location hash as inline JSON, a remote short id, or nothing.
+pub fn parse_hash_kind(hash: String) -> Result(HashKind, Nil) {
+  case hash_body(hash) {
     "" -> Error(Nil)
     encoded -> {
-      let json_text = data.uri_decode(encoded)
-      decode_card(json_text)
-      |> result.replace_error(Nil)
+      let text = data.uri_decode(encoded)
+      case string.starts_with(string.trim(text), "{") {
+        True ->
+          decode_card(text)
+          |> result.map(Inline)
+          |> result.replace_error(Nil)
+        False ->
+          case string.trim(text) {
+            "" -> Error(Nil)
+            id -> Ok(Remote(id))
+          }
+      }
     }
   }
 }
 
-/// Encode a card into a full share URL. Error if the URL would be too long.
-pub fn share_url(card: Card) -> Result(String, String) {
-  let payload = encode_card(Card(..card, page_index: 0))
-  let url = data.location_base() <> hash_prefix <> data.uri_encode(payload)
-  case string.length(url) > max_share_url_chars {
-    True ->
-      Error(
-        "Share link is too long ("
-        <> int.to_string(string.length(url))
-        <> " chars). Use shorter drawings or fewer pages.",
-      )
-    False -> Ok(url)
+/// Parse a legacy inline `#card={…}` hash into a Card.
+pub fn parse_hash(hash: String) -> Result(Card, Nil) {
+  case parse_hash_kind(hash) {
+    Ok(Inline(card)) -> Ok(card)
+    _ -> Error(Nil)
   }
+}
+
+/// JSON payload uploaded for a short share link (page index reset to Cover).
+pub fn share_payload(card: Card) -> String {
+  encode_card(Card(..card, page_index: 0))
+}
+
+/// Constant-size share URL: base page + `#card=<id>`.
+pub fn short_share_url(id: String) -> String {
+  data.location_base() <> hash_prefix <> id
+}
+
+/// Decode card JSON from a hosted (or legacy) payload.
+pub fn decode_payload(raw: String) -> Result(Card, Nil) {
+  decode_card(raw)
+  |> result.replace_error(Nil)
 }
 
 pub fn mailto_url(card: Card, share: String) -> String {

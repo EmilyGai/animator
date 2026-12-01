@@ -14,7 +14,7 @@ import * as $html from "../lustre/lustre/element/html.mjs";
 import * as $event from "../lustre/lustre/event.mjs";
 import * as $builtins from "./builtins.mjs";
 import * as $card from "./card.mjs";
-import { Card, CardLayer, CardPage } from "./card.mjs";
+import { Card, CardLayer, CardPage, Inline, Remote } from "./card.mjs";
 import * as $data from "./data.mjs";
 import * as $drawing from "./drawing.mjs";
 import * as $editor from "./editor.mjs";
@@ -461,10 +461,49 @@ export const Msg$ShareSms$const = new ShareSms();
 export const Msg$ShareSms = () => Msg$ShareSms$const;
 export const Msg$isShareSms = (value) => value instanceof ShareSms;
 
+export class ShareUploaded extends $CustomType {
+  constructor($0, $1) {
+    super();
+    this[0] = $0;
+    this[1] = $1;
+  }
+}
+export const Msg$ShareUploaded = ($0, $1) => new ShareUploaded($0, $1);
+export const Msg$isShareUploaded = (value) => value instanceof ShareUploaded;
+export const Msg$ShareUploaded$0 = (value) => value[0];
+export const Msg$ShareUploaded$1 = (value) => value[1];
+
+export class SharedCardFetched extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$SharedCardFetched = ($0) => new SharedCardFetched($0);
+export const Msg$isSharedCardFetched = (value) =>
+  value instanceof SharedCardFetched;
+export const Msg$SharedCardFetched$0 = (value) => value[0];
+
 export class EditSharedCard extends $CustomType {}
 export const Msg$EditSharedCard$const = new EditSharedCard();
 export const Msg$EditSharedCard = () => Msg$EditSharedCard$const;
 export const Msg$isEditSharedCard = (value) => value instanceof EditSharedCard;
+
+export class IntentCopy extends $CustomType {}
+export const ShareIntent$IntentCopy$const = new IntentCopy();
+export const ShareIntent$IntentCopy = () => ShareIntent$IntentCopy$const;
+export const ShareIntent$isIntentCopy = (value) => value instanceof IntentCopy;
+
+export class IntentEmail extends $CustomType {}
+export const ShareIntent$IntentEmail$const = new IntentEmail();
+export const ShareIntent$IntentEmail = () => ShareIntent$IntentEmail$const;
+export const ShareIntent$isIntentEmail = (value) =>
+  value instanceof IntentEmail;
+
+export class IntentSms extends $CustomType {}
+export const ShareIntent$IntentSms$const = new IntentSms();
+export const ShareIntent$IntentSms = () => ShareIntent$IntentSms$const;
+export const ShareIntent$isIntentSms = (value) => value instanceof IntentSms;
 
 const default_speed = 1.0;
 
@@ -661,6 +700,74 @@ function init_editor(library, color_seed) {
   ];
 }
 
+function fetch_shared_card(id) {
+  return $effect.from(
+    (dispatch) => {
+      return $data.fetch_card_json(
+        id,
+        (raw) => {
+          let $ = $card.decode_payload(raw);
+          if ($ instanceof Ok) {
+            let shared = $[0];
+            return dispatch(new SharedCardFetched(new Ok(shared)));
+          } else {
+            return dispatch(
+              new SharedCardFetched(new Error("Couldn't read shared card")),
+            );
+          }
+        },
+        (err) => { return dispatch(new SharedCardFetched(new Error(err))); },
+      );
+    },
+  );
+}
+
+/**
+ * Short `#card=<id>` link: show a loading shell, then fetch the hosted JSON.
+ * 
+ * @ignore
+ */
+function init_remote_card(library, color_seed, id) {
+  let $ = init_editor(library, color_seed);
+  let model = $[0];
+  let base_effect = $[1];
+  let model$1 = new Model(
+    model.source,
+    false,
+    model.controls_open,
+    model.output,
+    model.shape_slider,
+    model.rotate_slider,
+    model.gap_slider,
+    model.zoom,
+    model.anim_clock,
+    model.auto_spin,
+    model.speed,
+    model.paused,
+    model.drawings,
+    model.selected,
+    model.layers,
+    model.layer_focus,
+    model.layer_panel,
+    model.color_seed,
+    true,
+    true,
+    model.card_title,
+    $List$Empty$const,
+    0,
+    "Loading greeting card…",
+  );
+  return [
+    model$1,
+    $effect.batch(
+      listPrepend(
+        base_effect,
+        listPrepend(fetch_shared_card(id), $List$Empty$const),
+      ),
+    ),
+  ];
+}
+
 function set_speed(rate) {
   return $effect.from((_) => { return $render.set_speed(rate); });
 }
@@ -812,10 +919,16 @@ function init_shared_card(library, shared, color_seed) {
 export function init(_) {
   let library = $data.load_library();
   let seed = $int.random(1_000_000_000);
-  let $ = $card.parse_hash($data.get_hash());
+  let $ = $card.parse_hash_kind($data.get_hash());
   if ($ instanceof Ok) {
-    let shared = $[0];
-    return init_shared_card(library, shared, seed);
+    let $1 = $[0];
+    if ($1 instanceof Inline) {
+      let shared = $1[0];
+      return init_shared_card(library, shared, seed);
+    } else {
+      let id = $1[0];
+      return init_remote_card(library, seed, id);
+    }
   } else {
     return init_editor(library, seed);
   }
@@ -1210,6 +1323,22 @@ function save_card_draft(model) {
   );
 }
 
+function upload_share_link(intent, payload) {
+  return $effect.from(
+    (dispatch) => {
+      return $data.upload_card_json(
+        payload,
+        (id) => {
+          return dispatch(
+            new ShareUploaded(intent, new Ok($card.short_share_url(id))),
+          );
+        },
+        (err) => { return dispatch(new ShareUploaded(intent, new Error(err))); },
+      );
+    },
+  );
+}
+
 function layers_to_card(layers, drawings) {
   return $list.map(
     layers,
@@ -1278,25 +1407,76 @@ function flush_card_page(model) {
 }
 
 /**
- * Snapshot pages for sharing; requires at least a Cover.
+ * Flush the open page, then upload JSON and finish via `ShareUploaded`.
  * 
  * @ignore
  */
-function share_card_from_model(model) {
+function start_share_upload(model, intent) {
   let model$1 = flush_card_page(model);
   let $ = model$1.card_pages;
   if ($ instanceof $Empty) {
-    return new Error("Add a Cover page before sharing");
+    return [
+      new Model(
+        model$1.source,
+        model$1.code_open,
+        model$1.controls_open,
+        model$1.output,
+        model$1.shape_slider,
+        model$1.rotate_slider,
+        model$1.gap_slider,
+        model$1.zoom,
+        model$1.anim_clock,
+        model$1.auto_spin,
+        model$1.speed,
+        model$1.paused,
+        model$1.drawings,
+        model$1.selected,
+        model$1.layers,
+        model$1.layer_focus,
+        model$1.layer_panel,
+        model$1.color_seed,
+        model$1.card_open,
+        model$1.view_only,
+        model$1.card_title,
+        model$1.card_pages,
+        model$1.card_index,
+        "Add a Cover page before sharing",
+      ),
+      $effect.none(),
+    ];
   } else {
     let pages = $;
-    let $1 = $card.share_url(new Card(model$1.card_title, pages, 0));
-    if ($1 instanceof Ok) {
-      let url = $1[0];
-      save_card_draft(model$1);
-      return new Ok([model$1, url]);
-    } else {
-      return $1;
-    }
+    save_card_draft(model$1);
+    let payload = $card.share_payload(new Card(model$1.card_title, pages, 0));
+    return [
+      new Model(
+        model$1.source,
+        model$1.code_open,
+        model$1.controls_open,
+        model$1.output,
+        model$1.shape_slider,
+        model$1.rotate_slider,
+        model$1.gap_slider,
+        model$1.zoom,
+        model$1.anim_clock,
+        model$1.auto_spin,
+        model$1.speed,
+        model$1.paused,
+        model$1.drawings,
+        model$1.selected,
+        model$1.layers,
+        model$1.layer_focus,
+        model$1.layer_panel,
+        model$1.color_seed,
+        model$1.card_open,
+        model$1.view_only,
+        model$1.card_title,
+        model$1.card_pages,
+        model$1.card_index,
+        "Creating link…",
+      ),
+      upload_share_link(intent, payload),
+    ];
   }
 }
 
@@ -3310,74 +3490,146 @@ export function update(model, msg) {
       }
     }
   } else if (msg instanceof CopyShareLink) {
-    let $ = share_card_from_model(model);
-    if ($ instanceof Ok) {
-      let model$1 = $[0][0];
-      let url = $[0][1];
-      let $1 = $data.copy_text(url);
-      if ($1) {
+    return start_share_upload(model, ShareIntent$IntentCopy$const);
+  } else if (msg instanceof ShareEmail) {
+    return start_share_upload(model, ShareIntent$IntentEmail$const);
+  } else if (msg instanceof ShareSms) {
+    return start_share_upload(model, ShareIntent$IntentSms$const);
+  } else if (msg instanceof ShareUploaded) {
+    let intent = msg[0];
+    let result = msg[1];
+    if (result instanceof Ok) {
+      let url = result[0];
+      if (intent instanceof IntentCopy) {
+        let $ = $data.copy_text(url);
+        if ($) {
+          return [
+            new Model(
+              model.source,
+              model.code_open,
+              model.controls_open,
+              model.output,
+              model.shape_slider,
+              model.rotate_slider,
+              model.gap_slider,
+              model.zoom,
+              model.anim_clock,
+              model.auto_spin,
+              model.speed,
+              model.paused,
+              model.drawings,
+              model.selected,
+              model.layers,
+              model.layer_focus,
+              model.layer_panel,
+              model.color_seed,
+              model.card_open,
+              model.view_only,
+              model.card_title,
+              model.card_pages,
+              model.card_index,
+              "Link copied",
+            ),
+            $effect.none(),
+          ];
+        } else {
+          return [
+            new Model(
+              model.source,
+              model.code_open,
+              model.controls_open,
+              model.output,
+              model.shape_slider,
+              model.rotate_slider,
+              model.gap_slider,
+              model.zoom,
+              model.anim_clock,
+              model.auto_spin,
+              model.speed,
+              model.paused,
+              model.drawings,
+              model.selected,
+              model.layers,
+              model.layer_focus,
+              model.layer_panel,
+              model.color_seed,
+              model.card_open,
+              model.view_only,
+              model.card_title,
+              model.card_pages,
+              model.card_index,
+              "Couldn't copy — select the URL bar",
+            ),
+            $effect.none(),
+          ];
+        }
+      } else if (intent instanceof IntentEmail) {
+        let mail = $card.mailto_url(
+          new Card(model.card_title, model.card_pages, model.card_index),
+          url,
+        );
         return [
           new Model(
-            model$1.source,
-            model$1.code_open,
-            model$1.controls_open,
-            model$1.output,
-            model$1.shape_slider,
-            model$1.rotate_slider,
-            model$1.gap_slider,
-            model$1.zoom,
-            model$1.anim_clock,
-            model$1.auto_spin,
-            model$1.speed,
-            model$1.paused,
-            model$1.drawings,
-            model$1.selected,
-            model$1.layers,
-            model$1.layer_focus,
-            model$1.layer_panel,
-            model$1.color_seed,
-            model$1.card_open,
-            model$1.view_only,
-            model$1.card_title,
-            model$1.card_pages,
-            model$1.card_index,
-            "Link copied",
+            model.source,
+            model.code_open,
+            model.controls_open,
+            model.output,
+            model.shape_slider,
+            model.rotate_slider,
+            model.gap_slider,
+            model.zoom,
+            model.anim_clock,
+            model.auto_spin,
+            model.speed,
+            model.paused,
+            model.drawings,
+            model.selected,
+            model.layers,
+            model.layer_focus,
+            model.layer_panel,
+            model.color_seed,
+            model.card_open,
+            model.view_only,
+            model.card_title,
+            model.card_pages,
+            model.card_index,
+            "Opening email…",
           ),
-          $effect.none(),
+          $effect.from((_) => { return $data.open_url(mail); }),
         ];
       } else {
         return [
           new Model(
-            model$1.source,
-            model$1.code_open,
-            model$1.controls_open,
-            model$1.output,
-            model$1.shape_slider,
-            model$1.rotate_slider,
-            model$1.gap_slider,
-            model$1.zoom,
-            model$1.anim_clock,
-            model$1.auto_spin,
-            model$1.speed,
-            model$1.paused,
-            model$1.drawings,
-            model$1.selected,
-            model$1.layers,
-            model$1.layer_focus,
-            model$1.layer_panel,
-            model$1.color_seed,
-            model$1.card_open,
-            model$1.view_only,
-            model$1.card_title,
-            model$1.card_pages,
-            model$1.card_index,
-            "Couldn't copy — select the URL bar",
+            model.source,
+            model.code_open,
+            model.controls_open,
+            model.output,
+            model.shape_slider,
+            model.rotate_slider,
+            model.gap_slider,
+            model.zoom,
+            model.anim_clock,
+            model.auto_spin,
+            model.speed,
+            model.paused,
+            model.drawings,
+            model.selected,
+            model.layers,
+            model.layer_focus,
+            model.layer_panel,
+            model.color_seed,
+            model.card_open,
+            model.view_only,
+            model.card_title,
+            model.card_pages,
+            model.card_index,
+            "Opening messages…",
           ),
-          $effect.none(),
+          $effect.from((_) => { return $data.open_url($card.sms_url(url)); }),
         ];
       }
     } else {
-      let note = $[0];
+      let note = result[0];
       return [
         new Model(
           model.source,
@@ -3408,15 +3660,23 @@ export function update(model, msg) {
         $effect.none(),
       ];
     }
-  } else if (msg instanceof ShareEmail) {
-    let $ = share_card_from_model(model);
-    if ($ instanceof Ok) {
-      let model$1 = $[0][0];
-      let url = $[0][1];
-      let mail = $card.mailto_url(
-        new Card(model$1.card_title, model$1.card_pages, model$1.card_index),
-        url,
+  } else if (msg instanceof SharedCardFetched) {
+    let result = msg[0];
+    if (result instanceof Ok) {
+      let shared = result[0];
+      return init_shared_card(
+        new $data.Library(model.selected, model.drawings),
+        shared,
+        model.color_seed,
       );
+    } else {
+      let note = result[0];
+      let $ = init_editor(
+        new $data.Library(model.selected, model.drawings),
+        model.color_seed,
+      );
+      let model$1 = $[0];
+      let eff = $[1];
       return [
         new Model(
           model$1.source,
@@ -3442,106 +3702,9 @@ export function update(model, msg) {
           model$1.card_title,
           model$1.card_pages,
           model$1.card_index,
-          "Opening email…",
-        ),
-        $effect.from((_) => { return $data.open_url(mail); }),
-      ];
-    } else {
-      let note = $[0];
-      return [
-        new Model(
-          model.source,
-          model.code_open,
-          model.controls_open,
-          model.output,
-          model.shape_slider,
-          model.rotate_slider,
-          model.gap_slider,
-          model.zoom,
-          model.anim_clock,
-          model.auto_spin,
-          model.speed,
-          model.paused,
-          model.drawings,
-          model.selected,
-          model.layers,
-          model.layer_focus,
-          model.layer_panel,
-          model.color_seed,
-          model.card_open,
-          model.view_only,
-          model.card_title,
-          model.card_pages,
-          model.card_index,
           note,
         ),
-        $effect.none(),
-      ];
-    }
-  } else if (msg instanceof ShareSms) {
-    let $ = share_card_from_model(model);
-    if ($ instanceof Ok) {
-      let model$1 = $[0][0];
-      let url = $[0][1];
-      return [
-        new Model(
-          model$1.source,
-          model$1.code_open,
-          model$1.controls_open,
-          model$1.output,
-          model$1.shape_slider,
-          model$1.rotate_slider,
-          model$1.gap_slider,
-          model$1.zoom,
-          model$1.anim_clock,
-          model$1.auto_spin,
-          model$1.speed,
-          model$1.paused,
-          model$1.drawings,
-          model$1.selected,
-          model$1.layers,
-          model$1.layer_focus,
-          model$1.layer_panel,
-          model$1.color_seed,
-          model$1.card_open,
-          model$1.view_only,
-          model$1.card_title,
-          model$1.card_pages,
-          model$1.card_index,
-          "Opening messages…",
-        ),
-        $effect.from((_) => { return $data.open_url($card.sms_url(url)); }),
-      ];
-    } else {
-      let note = $[0];
-      return [
-        new Model(
-          model.source,
-          model.code_open,
-          model.controls_open,
-          model.output,
-          model.shape_slider,
-          model.rotate_slider,
-          model.gap_slider,
-          model.zoom,
-          model.anim_clock,
-          model.auto_spin,
-          model.speed,
-          model.paused,
-          model.drawings,
-          model.selected,
-          model.layers,
-          model.layer_focus,
-          model.layer_panel,
-          model.color_seed,
-          model.card_open,
-          model.view_only,
-          model.card_title,
-          model.card_pages,
-          model.card_index,
-          note,
-        ),
-        $effect.none(),
+        eff,
       ];
     }
   } else {
@@ -5006,52 +5169,52 @@ function view_zoom_controls(model) {
         ),
       ),
       listPrepend(
-        (() => {
-          let $1 = model.view_only;
-          if ($1) {
-            return $element.none();
-          } else {
-            return $html.div(
-              listPrepend($attr.class$("export-controls"), $List$Empty$const),
+        $html.div(
+          listPrepend($attr.class$("export-controls"), $List$Empty$const),
+          listPrepend(
+            $html.button(
               listPrepend(
-                $html.button(
-                  listPrepend(
-                    $attr.class$("icon-btn export-btn"),
-                    listPrepend(
-                      $attr.attribute(
-                        "title",
-                        "Download the current canvas frame as a PNG",
-                      ),
-                      listPrepend(
-                        $attr.attribute("data-test-id", "export-png"),
-                        listPrepend(
-                          $event.on_click(Msg$ExportPng$const),
-                          $List$Empty$const,
-                        ),
-                      ),
-                    ),
-                  ),
-                  listPrepend($html.text("PNG"), $List$Empty$const),
-                ),
+                $attr.class$("icon-btn export-btn"),
                 listPrepend(
-                  $html.button(
-                    listPrepend(
-                      $attr.class$("icon-btn export-btn"),
-                      listPrepend(
-                        $attr.attribute("title", gif_title),
-                        listPrepend(
-                          $attr.attribute("data-test-id", "export-gif"),
-                          listPrepend(
-                            $event.on_click(Msg$ExportGif$const),
-                            $List$Empty$const,
-                          ),
-                        ),
-                      ),
-                    ),
-                    listPrepend($html.text("GIF"), $List$Empty$const),
+                  $attr.attribute(
+                    "title",
+                    "Download the current canvas frame as a PNG",
                   ),
                   listPrepend(
-                    $html.button(
+                    $attr.attribute("data-test-id", "export-png"),
+                    listPrepend(
+                      $event.on_click(Msg$ExportPng$const),
+                      $List$Empty$const,
+                    ),
+                  ),
+                ),
+              ),
+              listPrepend($html.text("PNG"), $List$Empty$const),
+            ),
+            listPrepend(
+              $html.button(
+                listPrepend(
+                  $attr.class$("icon-btn export-btn"),
+                  listPrepend(
+                    $attr.attribute("title", gif_title),
+                    listPrepend(
+                      $attr.attribute("data-test-id", "export-gif"),
+                      listPrepend(
+                        $event.on_click(Msg$ExportGif$const),
+                        $List$Empty$const,
+                      ),
+                    ),
+                  ),
+                ),
+                listPrepend($html.text("GIF"), $List$Empty$const),
+              ),
+              listPrepend(
+                (() => {
+                  let $1 = model.view_only;
+                  if ($1) {
+                    return $element.none();
+                  } else {
+                    return $html.button(
                       listPrepend(
                         $attr.class$(
                           (() => {
@@ -5078,14 +5241,14 @@ function view_zoom_controls(model) {
                         ),
                       ),
                       listPrepend($html.text("Card"), $List$Empty$const),
-                    ),
-                    $List$Empty$const,
-                  ),
-                ),
+                    );
+                  }
+                })(),
+                $List$Empty$const,
               ),
-            );
-          }
-        })(),
+            ),
+          ),
+        ),
         listPrepend(
           (() => {
             let $1 = model.view_only;
@@ -5263,15 +5426,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      2436,
+      2526,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 73033,
-        end: 73082,
-        pattern_start: 73044,
-        pattern_end: 73049
+        start: 75473,
+        end: 75522,
+        pattern_start: 75484,
+        pattern_end: 75489
       }
     )
   }

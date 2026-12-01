@@ -14,6 +14,8 @@ import {
   uriDecode as uri_decode,
   copyText as copy_text,
   openUrl as open_url,
+  uploadCardJson as upload_card_json,
+  fetchCardJson as fetch_card_json,
 } from "./data_ffi.mjs";
 import * as $examples from "./examples.mjs";
 import {
@@ -26,6 +28,7 @@ import {
 
 export {
   copy_text,
+  fetch_card_json,
   get_hash,
   location_base,
   location_href,
@@ -34,6 +37,7 @@ export {
   set_hash,
   storage_get,
   storage_set,
+  upload_card_json,
   uri_decode,
   uri_encode,
 };

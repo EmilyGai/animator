@@ -86,15 +86,30 @@ export const Card$Card$1 = (value) => value.pages;
 export const Card$Card$page_index = (value) => value.page_index;
 export const Card$Card$2 = (value) => value.page_index;
 
+export class Inline extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const HashKind$Inline = ($0) => new Inline($0);
+export const HashKind$isInline = (value) => value instanceof Inline;
+export const HashKind$Inline$0 = (value) => value[0];
+
+export class Remote extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const HashKind$Remote = ($0) => new Remote($0);
+export const HashKind$isRemote = (value) => value instanceof Remote;
+export const HashKind$Remote$0 = (value) => value[0];
+
 /**
  * Prefix inside `location.hash` for share links (`#card=…`).
  */
 export const hash_prefix = "#card=";
-
-/**
- * Soft limit: many browsers struggle past ~8k characters in a URL.
- */
-export const max_share_url_chars = 7500;
 
 export function empty_card() {
   return new Card("", $List$Empty$const, 0);
@@ -388,52 +403,93 @@ export function load_draft() {
 }
 
 /**
- * Parse `#card=…` (or `card=…`) from a location hash into a Card.
+ * Extract the `#card=` body from a location hash, or `""`.
  */
-export function parse_hash(hash) {
+export function hash_body(hash) {
   let trimmed = $string.trim(hash);
-  let _block;
   let $ = $string.starts_with(trimmed, hash_prefix);
   if ($) {
-    _block = $string.drop_start(trimmed, $string.length(hash_prefix));
+    return $string.drop_start(trimmed, $string.length(hash_prefix));
   } else {
     let $1 = $string.starts_with(trimmed, "card=");
     if ($1) {
-      _block = $string.drop_start(trimmed, 5);
+      return $string.drop_start(trimmed, 5);
     } else {
       let $2 = $string.starts_with(trimmed, "#card=");
       if ($2) {
-        _block = $string.drop_start(trimmed, 6);
+        return $string.drop_start(trimmed, 6);
       } else {
-        _block = "";
+        return "";
       }
     }
-  }
-  let body = _block;
-  if (body === "") {
-    return new Error(undefined);
-  } else {
-    let encoded = body;
-    let json_text = $data.uri_decode(encoded);
-    let _pipe = decode_card(json_text);
-    return $result.replace_error(_pipe, undefined);
   }
 }
 
 /**
- * Encode a card into a full share URL. Error if the URL would be too long.
+ * Classify a location hash as inline JSON, a remote short id, or nothing.
  */
-export function share_url(card) {
-  let payload = encode_card(new Card(card.title, card.pages, 0));
-  let url = ($data.location_base() + hash_prefix) + $data.uri_encode(payload);
-  let $ = $string.length(url) > max_share_url_chars;
-  if ($) {
-    return new Error(
-      ("Share link is too long (" + $int.to_string($string.length(url))) + " chars). Use shorter drawings or fewer pages.",
-    );
+export function parse_hash_kind(hash) {
+  let $ = hash_body(hash);
+  if ($ === "") {
+    return new Error(undefined);
   } else {
-    return new Ok(url);
+    let encoded = $;
+    let text = $data.uri_decode(encoded);
+    let $1 = $string.starts_with($string.trim(text), "{");
+    if ($1) {
+      let _pipe = decode_card(text);
+      let _pipe$1 = $result.map(_pipe, (var0) => { return new Inline(var0); });
+      return $result.replace_error(_pipe$1, undefined);
+    } else {
+      let $2 = $string.trim(text);
+      if ($2 === "") {
+        return new Error(undefined);
+      } else {
+        let id = $2;
+        return new Ok(new Remote(id));
+      }
+    }
   }
+}
+
+/**
+ * Parse a legacy inline `#card={…}` hash into a Card.
+ */
+export function parse_hash(hash) {
+  let $ = parse_hash_kind(hash);
+  if ($ instanceof Ok) {
+    let $1 = $[0];
+    if ($1 instanceof Inline) {
+      let card = $1[0];
+      return new Ok(card);
+    } else {
+      return new Error(undefined);
+    }
+  } else {
+    return new Error(undefined);
+  }
+}
+
+/**
+ * JSON payload uploaded for a short share link (page index reset to Cover).
+ */
+export function share_payload(card) {
+  return encode_card(new Card(card.title, card.pages, 0));
+}
+
+/**
+ * Constant-size share URL: base page + `#card=<id>`.
+ */
+export function short_share_url(id) {
+  return ($data.location_base() + hash_prefix) + id;
+}
+
+/**
+ * Decode card JSON from a hosted (or legacy) payload.
+ */
+export function decode_payload(raw) {
+  let _pipe = decode_card(raw);
+  return $result.replace_error(_pipe, undefined);
 }
 
 export function mailto_url(card, share) {

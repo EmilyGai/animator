@@ -1,7 +1,10 @@
 //// Animator -- an application for program-generated drawings.
 
 import builtins
-import card.{type Card, type CardLayer, type CardPage, Card, CardLayer, CardPage}
+import card.{
+  type Card, type CardLayer, type CardPage, Card, CardLayer, CardPage, Inline,
+  Remote,
+}
 import data
 import drawing
 import editor
@@ -212,8 +215,19 @@ pub type Msg {
   CopyShareLink
   ShareEmail
   ShareSms
+  // Hosted short-link upload finished (Ok = full share URL).
+  ShareUploaded(ShareIntent, Result(String, String))
+  // Remote `#card=<id>` payload finished loading.
+  SharedCardFetched(Result(Card, String))
   // Leave view-only mode and edit the opened card pages locally.
   EditSharedCard
+}
+
+/// Which share button kicked off the hosted upload.
+pub type ShareIntent {
+  IntentCopy
+  IntentEmail
+  IntentSms
 }
 
 /// Frames for GIF export: covers reveal from clock 0 through the timeline end.
@@ -227,8 +241,9 @@ const gif_delay_cs_at_1x = 4
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   let library = data.load_library()
   let seed = int.random(1_000_000_000)
-  case card.parse_hash(data.get_hash()) {
-    Ok(shared) -> init_shared_card(library, shared, seed)
+  case card.parse_hash_kind(data.get_hash()) {
+    Ok(Inline(shared)) -> init_shared_card(library, shared, seed)
+    Ok(Remote(id)) -> init_remote_card(library, seed, id)
     Error(_) -> init_editor(library, seed)
   }
 }
@@ -273,6 +288,26 @@ fn init_editor(library: data.Library, color_seed: Int) -> #(Model, Effect(Msg)) 
       effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
     ]),
   )
+}
+
+/// Short `#card=<id>` link: show a loading shell, then fetch the hosted JSON.
+fn init_remote_card(
+  library: data.Library,
+  color_seed: Int,
+  id: String,
+) -> #(Model, Effect(Msg)) {
+  let #(model, base_effect) = init_editor(library, color_seed)
+  let model =
+    Model(
+      ..model,
+      code_open: False,
+      card_open: True,
+      view_only: True,
+      card_pages: [],
+      card_index: 0,
+      share_note: "Loading greeting card…",
+    )
+  #(model, effect.batch([base_effect, fetch_shared_card(id)]))
 }
 
 /// View-only restore from `#card=…`. Editor stays collapsed; page chrome flips
@@ -1247,46 +1282,69 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       }
     }
 
-    CopyShareLink ->
-      case share_card_from_model(model) {
+    CopyShareLink -> start_share_upload(model, IntentCopy)
+
+    ShareEmail -> start_share_upload(model, IntentEmail)
+
+    ShareSms -> start_share_upload(model, IntentSms)
+
+    ShareUploaded(intent, result) ->
+      case result {
         Error(note) -> #(Model(..model, share_note: note), effect.none())
-        Ok(#(model, url)) ->
-          case data.copy_text(url) {
-            True -> #(Model(..model, share_note: "Link copied"), effect.none())
-            False -> #(
-              Model(..model, share_note: "Couldn't copy — select the URL bar"),
-              effect.none(),
+        Ok(url) ->
+          case intent {
+            IntentCopy ->
+              case data.copy_text(url) {
+                True -> #(
+                  Model(..model, share_note: "Link copied"),
+                  effect.none(),
+                )
+                False -> #(
+                  Model(
+                    ..model,
+                    share_note: "Couldn't copy — select the URL bar",
+                  ),
+                  effect.none(),
+                )
+              }
+            IntentEmail -> {
+              let mail =
+                card.mailto_url(
+                  Card(
+                    title: model.card_title,
+                    pages: model.card_pages,
+                    page_index: model.card_index,
+                  ),
+                  url,
+                )
+              #(
+                Model(..model, share_note: "Opening email…"),
+                effect.from(fn(_dispatch) { data.open_url(mail) }),
+              )
+            }
+            IntentSms -> #(
+              Model(..model, share_note: "Opening messages…"),
+              effect.from(fn(_dispatch) { data.open_url(card.sms_url(url)) }),
             )
           }
       }
 
-    ShareEmail ->
-      case share_card_from_model(model) {
-        Error(note) -> #(Model(..model, share_note: note), effect.none())
-        Ok(#(model, url)) -> {
-          let mail =
-            card.mailto_url(
-              Card(
-                title: model.card_title,
-                pages: model.card_pages,
-                page_index: model.card_index,
-              ),
-              url,
+    SharedCardFetched(result) ->
+      case result {
+        Error(note) -> {
+          let #(model, eff) =
+            init_editor(
+              data.Library(selected: model.selected, drawings: model.drawings),
+              model.color_seed,
             )
-          #(
-            Model(..model, share_note: "Opening email…"),
-            effect.from(fn(_dispatch) { data.open_url(mail) }),
-          )
+          #(Model(..model, share_note: note), eff)
         }
-      }
-
-    ShareSms ->
-      case share_card_from_model(model) {
-        Error(note) -> #(Model(..model, share_note: note), effect.none())
-        Ok(#(model, url)) -> #(
-          Model(..model, share_note: "Opening messages…"),
-          effect.from(fn(_dispatch) { data.open_url(card.sms_url(url)) }),
-        )
+        Ok(shared) ->
+          init_shared_card(
+            data.Library(selected: model.selected, drawings: model.drawings),
+            shared,
+            model.color_seed,
+          )
       }
 
     EditSharedCard -> {
@@ -1505,26 +1563,57 @@ fn open_card_page(model: Model, index: Int) -> #(Model, Effect(Msg)) {
   }
 }
 
-/// Snapshot pages for sharing; requires at least a Cover.
-fn share_card_from_model(model: Model) -> Result(#(Model, String), String) {
+/// Flush the open page, then upload JSON and finish via `ShareUploaded`.
+fn start_share_upload(
+  model: Model,
+  intent: ShareIntent,
+) -> #(Model, Effect(Msg)) {
   let model = flush_card_page(model)
   case model.card_pages {
-    [] -> Error("Add a Cover page before sharing")
-    pages ->
-      case
-        card.share_url(Card(
+    [] -> #(
+      Model(..model, share_note: "Add a Cover page before sharing"),
+      effect.none(),
+    )
+    pages -> {
+      save_card_draft(model)
+      let payload =
+        card.share_payload(Card(
           title: model.card_title,
           pages: pages,
           page_index: 0,
         ))
-      {
-        Error(note) -> Error(note)
-        Ok(url) -> {
-          save_card_draft(model)
-          Ok(#(model, url))
-        }
-      }
+      #(
+        Model(..model, share_note: "Creating link…"),
+        upload_share_link(intent, payload),
+      )
+    }
   }
+}
+
+fn upload_share_link(intent: ShareIntent, payload: String) -> Effect(Msg) {
+  effect.from(fn(dispatch) {
+    data.upload_card_json(
+      payload,
+      fn(id) { dispatch(ShareUploaded(intent, Ok(card.short_share_url(id)))) },
+      fn(err) { dispatch(ShareUploaded(intent, Error(err))) },
+    )
+  })
+}
+
+fn fetch_shared_card(id: String) -> Effect(Msg) {
+  effect.from(fn(dispatch) {
+    data.fetch_card_json(
+      id,
+      fn(raw) {
+        case card.decode_payload(raw) {
+          Ok(shared) -> dispatch(SharedCardFetched(Ok(shared)))
+          Error(_) ->
+            dispatch(SharedCardFetched(Error("Couldn't read shared card")))
+        }
+      },
+      fn(err) { dispatch(SharedCardFetched(Error(err))) },
+    )
+  })
 }
 
 fn relabel_card_pages(pages: List(CardPage)) -> List(CardPage) {
@@ -1708,31 +1797,32 @@ fn view_zoom_controls(model: Model) -> Element(Msg) {
         ]),
       ],
     ),
-    case model.view_only {
-      True -> element.none()
-      False ->
-        html.div([attr.class("export-controls")], [
-          html.button(
-            [
-              attr.class("icon-btn export-btn"),
-              attr.attribute(
-                "title",
-                "Download the current canvas frame as a PNG",
-              ),
-              attr.attribute("data-test-id", "export-png"),
-              event.on_click(ExportPng),
-            ],
-            [html.text("PNG")],
+    // PNG/GIF stay available on shared-card links; Card builder stays editor-only.
+    html.div([attr.class("export-controls")], [
+      html.button(
+        [
+          attr.class("icon-btn export-btn"),
+          attr.attribute(
+            "title",
+            "Download the current canvas frame as a PNG",
           ),
-          html.button(
-            [
-              attr.class("icon-btn export-btn"),
-              attr.attribute("title", gif_title),
-              attr.attribute("data-test-id", "export-gif"),
-              event.on_click(ExportGif),
-            ],
-            [html.text("GIF")],
-          ),
+          attr.attribute("data-test-id", "export-png"),
+          event.on_click(ExportPng),
+        ],
+        [html.text("PNG")],
+      ),
+      html.button(
+        [
+          attr.class("icon-btn export-btn"),
+          attr.attribute("title", gif_title),
+          attr.attribute("data-test-id", "export-gif"),
+          event.on_click(ExportGif),
+        ],
+        [html.text("GIF")],
+      ),
+      case model.view_only {
+        True -> element.none()
+        False ->
           html.button(
             [
               attr.class(case model.card_open {
@@ -1747,9 +1837,9 @@ fn view_zoom_controls(model: Model) -> Element(Msg) {
               event.on_click(ToggleCard),
             ],
             [html.text("Card")],
-          ),
-        ])
-    },
+          )
+      },
+    ]),
     case model.view_only {
       True -> element.none()
       False -> view_layer_controls(model)

@@ -50,6 +50,22 @@ pub fn copy_text(text: String) -> Bool
 @external(javascript, "./data_ffi.mjs", "openUrl")
 pub fn open_url(url: String) -> Nil
 
+/// Upload greeting-card JSON to dpaste.com; `on_ok` receives the paste id.
+@external(javascript, "./data_ffi.mjs", "uploadCardJson")
+pub fn upload_card_json(
+  json: String,
+  on_ok: fn(String) -> Nil,
+  on_err: fn(String) -> Nil,
+) -> Nil
+
+/// Download greeting-card JSON by short id; `on_ok` receives the raw JSON text.
+@external(javascript, "./data_ffi.mjs", "fetchCardJson")
+pub fn fetch_card_json(
+  id: String,
+  on_ok: fn(String) -> Nil,
+  on_err: fn(String) -> Nil,
+) -> Nil
+
 /// Single localStorage key for the whole library (drawings + which one is open).
 pub const library_key = "animator-library"
 
