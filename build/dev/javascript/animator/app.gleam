@@ -24,7 +24,7 @@ import shape.{
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
 /// "https://your-username.github.io/animator/".
-pub const public_url = ""
+pub const public_url = "https://emilygai.github.io/animator/"
 
 /// Set to True if you would like your app's URL included in the course gallery.
 pub const include_app_in_gallery = False
@@ -35,7 +35,8 @@ pub const video_url = ""
 /// Set to True if you would like your video included in the course gallery.
 pub const include_video_in_gallery = False
 
-const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
+const default_code =
+  "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
 
 const path_color = "#d4c5a0"
 
@@ -272,13 +273,7 @@ fn apply_drawing_result(
   on_ok: fn(List(Path)) -> Effect(Msg),
 ) -> #(Model, Effect(Msg)) {
   case
-    run_composed(
-      model,
-      source,
-      shape_slider,
-      model.anim_clock,
-      model.auto_spin,
-    )
+    run_composed(model, source, shape_slider, model.anim_clock, model.auto_spin)
   {
     Ok(paths) -> #(
       Model(..model, output: "", source: source, shape_slider: shape_slider),
@@ -313,17 +308,15 @@ fn run_composed(
     anim_clock,
     auto_spin,
   ))
-  use current <- result.try(
-    run_source(
-      shape_slider,
-      model.rotate_slider,
-      model.gap_slider,
-      anim_clock,
-      auto_spin,
-      source,
-      model.color_seed,
-    ),
-  )
+  use current <- result.try(run_source(
+    shape_slider,
+    model.rotate_slider,
+    model.gap_slider,
+    anim_clock,
+    auto_spin,
+    source,
+    model.color_seed,
+  ))
   Ok(list.append(layer_paths, current))
 }
 
@@ -353,17 +346,12 @@ fn eval_layers(
               )
             {
               Ok(paths) ->
-                Ok(
-                  list.append(
-                    acc,
-                    transform_layer_paths(without_background(paths), layer),
-                  ),
-                )
-              Error(err) ->
-                Error(#(
-                  "Import \"" <> layer.name <> "\": " <> err.0,
-                  err.1,
+                Ok(list.append(
+                  acc,
+                  transform_layer_paths(without_background(paths), layer),
                 ))
+              Error(err) ->
+                Error(#("Import \"" <> layer.name <> "\": " <> err.0, err.1))
             }
         }
     }
@@ -388,26 +376,17 @@ fn transform_layer_paths(paths: List(Path), layer: Layer) -> List(Path) {
       _ -> {
         let shaped = case layer.size == layer_size_default {
           True -> path.shape
-          False ->
-            Scale(path.shape, int.to_float(layer.size) /. 100.0)
+          False -> Scale(path.shape, int.to_float(layer.size) /. 100.0)
         }
         let shaped = case layer.rotation == 0 {
           True -> shaped
           False ->
-            RotateAt(
-              shaped,
-              int.to_float(layer.rotation),
-              Point(0.0, 0.0),
-            )
+            RotateAt(shaped, int.to_float(layer.rotation), Point(0.0, 0.0))
         }
         let shaped = case layer.x == 0 && layer.y == 0 {
           True -> shaped
           False ->
-            Translate(
-              shaped,
-              int.to_float(layer.x),
-              int.to_float(layer.y),
-            )
+            Translate(shaped, int.to_float(layer.x), int.to_float(layer.y))
         }
         Path(shaped, path.start, path.end, path.thickness)
       }
@@ -452,14 +431,7 @@ fn replace_layer(layers: List(Layer), updated: Layer) -> List(Layer) {
 }
 
 fn default_layer(id: String, name: String) -> Layer {
-  Layer(
-    id: id,
-    name: name,
-    x: 0,
-    y: 0,
-    size: layer_size_default,
-    rotation: 0,
-  )
+  Layer(id: id, name: name, x: 0, y: 0, size: layer_size_default, rotation: 0)
 }
 
 fn save_model_library(model: Model) -> Nil {
@@ -568,7 +540,12 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         int.parse(raw)
         |> result.unwrap(model.rotate_slider)
       let model = Model(..model, rotate_slider: rotate)
-      apply_drawing_result(model, model.source, model.shape_slider, push_drawing)
+      apply_drawing_result(
+        model,
+        model.source,
+        model.shape_slider,
+        push_drawing,
+      )
     }
 
     // Gap slider: only affects drawings that use gap_slider in their code.
@@ -577,7 +554,12 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         int.parse(raw)
         |> result.unwrap(model.gap_slider)
       let model = Model(..model, gap_slider: gap)
-      apply_drawing_result(model, model.source, model.shape_slider, push_drawing)
+      apply_drawing_result(
+        model,
+        model.source,
+        model.shape_slider,
+        push_drawing,
+      )
     }
 
     // Zoom scales the whole drawing (not the background). Restart keeps zoom.
@@ -611,7 +593,12 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     ToggleAutoSpin -> {
       let model = Model(..model, auto_spin: !model.auto_spin)
       let #(model, draw_effect) =
-        apply_drawing_result(model, model.source, model.shape_slider, push_drawing)
+        apply_drawing_result(
+          model,
+          model.source,
+          model.shape_slider,
+          push_drawing,
+        )
       #(
         model,
         effect.batch([
@@ -734,14 +721,9 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           Model(..model, anim_clock: 0),
           effect.from(fn(dispatch) {
             let rendered =
-              list.map(paths, fn(path) {
-                render.render_path(path, path_color)
-              })
+              list.map(paths, fn(path) { render.render_path(path, path_color) })
             render.set_drawing(rendered)
-            render.gif_capture_start(
-              model.selected,
-              gif_delay_cs(model.speed),
-            )
+            render.gif_capture_start(model.selected, gif_delay_cs(model.speed))
             dispatch(ExportGifStep(restore, 0))
           }),
         )
@@ -971,7 +953,10 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     SubmitLayers ->
       case model.layers {
         [] -> #(model, effect.none())
-        _ -> #(Model(..model, layer_panel: False, layer_focus: None), effect.none())
+        _ -> #(
+          Model(..model, layer_panel: False, layer_focus: None),
+          effect.none(),
+        )
       }
 
     EditLayers -> #(Model(..model, layer_panel: True), effect.none())
@@ -1125,7 +1110,6 @@ fn parse_speed(raw: String) -> Result(Float, Nil) {
       }
   }
 }
-
 
 // ── View ──────────────────────────────────────────────────────────────────
 //

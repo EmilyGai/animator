@@ -22,9 +22,6 @@ and y grows downwards. Text labels can sit over images/points/lines.
 Users can choose to have text box filled or not filled with a color they pick (default to background color)
 include a font picker that is another attribute of text/boxed text.
 
-5. add a new drawing in the default drawings list that is .... with code that automatically rotates it 
-at the default speed
-
 6. rotate the drawings. turn the existing shape around the pivot (geometric center as a defualt 
 turning point) by some degree (degree field is optional, default to 0 degress). don't rotate background
 the shape's filling and outline should rotate at the same time as the shape.
@@ -48,8 +45,13 @@ All paths during zoom should transform the whole shape/line/text including outli
 !!
 8. can export as a PNG or GIF with a save PNG/GIF button on top right under zoom in/out
 
+10. add an existing drawing to your new drawing. you can change features including x,y position, 
+
+!!
 9. you can add your own drawing and it will animate it onto the canvas. 
 in the drawing toolbar, include 
+
+10. the built in list and canvas (due to zooming in/out) is able to scroll
 
 
 
