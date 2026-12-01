@@ -5,6 +5,7 @@ import * as $list from "../gleam_stdlib/gleam/list.mjs";
 import * as $option from "../gleam_stdlib/gleam/option.mjs";
 import { Some, Option$None$const } from "../gleam_stdlib/gleam/option.mjs";
 import * as $result from "../gleam_stdlib/gleam/result.mjs";
+import * as $string from "../gleam_stdlib/gleam/string.mjs";
 import * as $lustre from "../lustre/lustre.mjs";
 import * as $attr from "../lustre/lustre/attribute.mjs";
 import * as $effect from "../lustre/lustre/effect.mjs";
@@ -12,6 +13,8 @@ import * as $element from "../lustre/lustre/element.mjs";
 import * as $html from "../lustre/lustre/element/html.mjs";
 import * as $event from "../lustre/lustre/event.mjs";
 import * as $builtins from "./builtins.mjs";
+import * as $card from "./card.mjs";
+import { Card, CardLayer, CardPage } from "./card.mjs";
 import * as $data from "./data.mjs";
 import * as $drawing from "./drawing.mjs";
 import * as $editor from "./editor.mjs";
@@ -63,7 +66,7 @@ export const Layer$Layer$rotation = (value) => value.rotation;
 export const Layer$Layer$5 = (value) => value.rotation;
 
 export class Model extends $CustomType {
-  constructor(source, code_open, controls_open, output, shape_slider, rotate_slider, gap_slider, zoom, anim_clock, auto_spin, speed, paused, drawings, selected, layers, layer_focus, layer_panel, color_seed) {
+  constructor(source, code_open, controls_open, output, shape_slider, rotate_slider, gap_slider, zoom, anim_clock, auto_spin, speed, paused, drawings, selected, layers, layer_focus, layer_panel, color_seed, card_open, view_only, card_title, card_pages, card_index, share_note) {
     super();
     this.source = source;
     this.code_open = code_open;
@@ -83,9 +86,15 @@ export class Model extends $CustomType {
     this.layer_focus = layer_focus;
     this.layer_panel = layer_panel;
     this.color_seed = color_seed;
+    this.card_open = card_open;
+    this.view_only = view_only;
+    this.card_title = card_title;
+    this.card_pages = card_pages;
+    this.card_index = card_index;
+    this.share_note = share_note;
   }
 }
-export const Model$Model = (source, code_open, controls_open, output, shape_slider, rotate_slider, gap_slider, zoom, anim_clock, auto_spin, speed, paused, drawings, selected, layers, layer_focus, layer_panel, color_seed) =>
+export const Model$Model = (source, code_open, controls_open, output, shape_slider, rotate_slider, gap_slider, zoom, anim_clock, auto_spin, speed, paused, drawings, selected, layers, layer_focus, layer_panel, color_seed, card_open, view_only, card_title, card_pages, card_index, share_note) =>
   new Model(source,
   code_open,
   controls_open,
@@ -103,7 +112,13 @@ export const Model$Model = (source, code_open, controls_open, output, shape_slid
   layers,
   layer_focus,
   layer_panel,
-  color_seed);
+  color_seed,
+  card_open,
+  view_only,
+  card_title,
+  card_pages,
+  card_index,
+  share_note);
 export const Model$isModel = (value) => value instanceof Model;
 export const Model$Model$source = (value) => value.source;
 export const Model$Model$0 = (value) => value.source;
@@ -141,6 +156,18 @@ export const Model$Model$layer_panel = (value) => value.layer_panel;
 export const Model$Model$16 = (value) => value.layer_panel;
 export const Model$Model$color_seed = (value) => value.color_seed;
 export const Model$Model$17 = (value) => value.color_seed;
+export const Model$Model$card_open = (value) => value.card_open;
+export const Model$Model$18 = (value) => value.card_open;
+export const Model$Model$view_only = (value) => value.view_only;
+export const Model$Model$19 = (value) => value.view_only;
+export const Model$Model$card_title = (value) => value.card_title;
+export const Model$Model$20 = (value) => value.card_title;
+export const Model$Model$card_pages = (value) => value.card_pages;
+export const Model$Model$21 = (value) => value.card_pages;
+export const Model$Model$card_index = (value) => value.card_index;
+export const Model$Model$22 = (value) => value.card_index;
+export const Model$Model$share_note = (value) => value.share_note;
+export const Model$Model$23 = (value) => value.share_note;
 
 export class SetCode extends $CustomType {
   constructor($0) {
@@ -374,6 +401,71 @@ export const Msg$ToggleControls$const = new ToggleControls();
 export const Msg$ToggleControls = () => Msg$ToggleControls$const;
 export const Msg$isToggleControls = (value) => value instanceof ToggleControls;
 
+export class ToggleCard extends $CustomType {}
+export const Msg$ToggleCard$const = new ToggleCard();
+export const Msg$ToggleCard = () => Msg$ToggleCard$const;
+export const Msg$isToggleCard = (value) => value instanceof ToggleCard;
+
+export class SetCardTitle extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$SetCardTitle = ($0) => new SetCardTitle($0);
+export const Msg$isSetCardTitle = (value) => value instanceof SetCardTitle;
+export const Msg$SetCardTitle$0 = (value) => value[0];
+
+export class SetCardCover extends $CustomType {}
+export const Msg$SetCardCover$const = new SetCardCover();
+export const Msg$SetCardCover = () => Msg$SetCardCover$const;
+export const Msg$isSetCardCover = (value) => value instanceof SetCardCover;
+
+export class AddCardMessage extends $CustomType {}
+export const Msg$AddCardMessage$const = new AddCardMessage();
+export const Msg$AddCardMessage = () => Msg$AddCardMessage$const;
+export const Msg$isAddCardMessage = (value) => value instanceof AddCardMessage;
+
+export class SelectCardPage extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$SelectCardPage = ($0) => new SelectCardPage($0);
+export const Msg$isSelectCardPage = (value) => value instanceof SelectCardPage;
+export const Msg$SelectCardPage$0 = (value) => value[0];
+
+export class RemoveCardPage extends $CustomType {
+  constructor($0) {
+    super();
+    this[0] = $0;
+  }
+}
+export const Msg$RemoveCardPage = ($0) => new RemoveCardPage($0);
+export const Msg$isRemoveCardPage = (value) => value instanceof RemoveCardPage;
+export const Msg$RemoveCardPage$0 = (value) => value[0];
+
+export class CopyShareLink extends $CustomType {}
+export const Msg$CopyShareLink$const = new CopyShareLink();
+export const Msg$CopyShareLink = () => Msg$CopyShareLink$const;
+export const Msg$isCopyShareLink = (value) => value instanceof CopyShareLink;
+
+export class ShareEmail extends $CustomType {}
+export const Msg$ShareEmail$const = new ShareEmail();
+export const Msg$ShareEmail = () => Msg$ShareEmail$const;
+export const Msg$isShareEmail = (value) => value instanceof ShareEmail;
+
+export class ShareSms extends $CustomType {}
+export const Msg$ShareSms$const = new ShareSms();
+export const Msg$ShareSms = () => Msg$ShareSms$const;
+export const Msg$isShareSms = (value) => value instanceof ShareSms;
+
+export class EditSharedCard extends $CustomType {}
+export const Msg$EditSharedCard$const = new EditSharedCard();
+export const Msg$EditSharedCard = () => Msg$EditSharedCard$const;
+export const Msg$isEditSharedCard = (value) => value instanceof EditSharedCard;
+
 const default_speed = 1.0;
 
 /**
@@ -506,8 +598,7 @@ function find_source(drawings, name) {
   }
 }
 
-export function init(_) {
-  let library = $data.load_library();
+function init_editor(library, color_seed) {
   let _block;
   let $ = find_source(library.drawings, library.selected);
   if ($ instanceof Ok) {
@@ -517,6 +608,10 @@ export function init(_) {
     _block = default_code;
   }
   let source = _block;
+  let _block$1;
+  let _pipe = $card.load_draft();
+  _block$1 = $result.unwrap(_pipe, $card.empty_card());
+  let draft = _block$1;
   return [
     new Model(
       source,
@@ -536,7 +631,13 @@ export function init(_) {
       $List$Empty$const,
       Option$None$const,
       true,
-      $int.random(1_000_000_000),
+      color_seed,
+      false,
+      false,
+      draft.title,
+      draft.pages,
+      $card.clamp_index(draft.pages, draft.page_index),
+      "",
     ),
     $effect.batch(
       listPrepend(
@@ -558,6 +659,166 @@ export function init(_) {
       ),
     ),
   ];
+}
+
+function set_speed(rate) {
+  return $effect.from((_) => { return $render.set_speed(rate); });
+}
+
+function upsert_source(drawings, name, source) {
+  let $ = $list.any(drawings, (drawing) => { return drawing[0] === name; });
+  if ($) {
+    return $list.map(
+      drawings,
+      (drawing) => {
+        let $1 = drawing[0] === name;
+        if ($1) {
+          return [name, source];
+        } else {
+          return drawing;
+        }
+      },
+    );
+  } else {
+    return $list.append(
+      drawings,
+      listPrepend([name, source], $List$Empty$const),
+    );
+  }
+}
+
+/**
+ * Ensure each card-layer name/source is present in the library list.
+ * 
+ * @ignore
+ */
+function upsert_card_layer_sources(drawings, layers) {
+  return $list.fold(
+    layers,
+    drawings,
+    (acc, layer) => {
+      let $ = layer.source;
+      if ($ === "") {
+        return acc;
+      } else {
+        let source = $;
+        return upsert_source(acc, layer.name, source);
+      }
+    },
+  );
+}
+
+function card_to_layers(layers) {
+  return $list.map(
+    layers,
+    (layer) => {
+      return new Layer(
+        layer.id,
+        layer.name,
+        layer.x,
+        layer.y,
+        layer.size,
+        layer.rotation,
+      );
+    },
+  );
+}
+
+/**
+ * View-only restore from `#card=…`. Editor stays collapsed; page chrome flips
+ * cover / message sources without writing the visitor's library.
+ * 
+ * @ignore
+ */
+function init_shared_card(library, shared, color_seed) {
+  let index = $card.clamp_index(shared.pages, shared.page_index);
+  let _block;
+  let $ = $card.page_at(shared.pages, index);
+  if ($ instanceof Ok) {
+    let p = $[0];
+    _block = p;
+  } else {
+    _block = new CardPage(
+      "Cover",
+      default_code,
+      $List$Empty$const,
+      default_speed,
+      false,
+    );
+  }
+  let page = _block;
+  let layers = card_to_layers(page.layers);
+  let _block$1;
+  if (layers instanceof $Empty) {
+    _block$1 = Option$None$const;
+  } else {
+    let first = layers.head;
+    _block$1 = new Some(first.id);
+  }
+  let layer_focus = _block$1;
+  let drawings = upsert_card_layer_sources(library.drawings, page.layers);
+  return [
+    new Model(
+      page.source,
+      false,
+      true,
+      "",
+      default_shape_slider,
+      default_rotate_slider,
+      default_gap_slider,
+      default_zoom,
+      0,
+      page.auto_spin,
+      page.speed,
+      false,
+      drawings,
+      library.selected,
+      layers,
+      layer_focus,
+      true,
+      color_seed,
+      true,
+      true,
+      shared.title,
+      shared.pages,
+      index,
+      "",
+    ),
+    $effect.batch(
+      listPrepend(
+        $editor.mount(page.source, (var0) => { return new SetCode(var0); }),
+        listPrepend(
+          listen_clock(),
+          listPrepend(
+            set_speed(page.speed),
+            listPrepend(
+              $effect.from(
+                (_) => { return $render.set_keep_clock_running(page.auto_spin); },
+              ),
+              listPrepend(
+                $effect.from(
+                  (dispatch) => { return dispatch(new SetCode(page.source)); },
+                ),
+                $List$Empty$const,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ];
+}
+
+export function init(_) {
+  let library = $data.load_library();
+  let seed = $int.random(1_000_000_000);
+  let $ = $card.parse_hash($data.get_hash());
+  if ($ instanceof Ok) {
+    let shared = $[0];
+    return init_shared_card(library, shared, seed);
+  } else {
+    return init_editor(library, seed);
+  }
 }
 
 function run_source(
@@ -769,6 +1030,12 @@ function apply_drawing_result(model, source, shape_slider, on_ok) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       ),
       $effect.batch(
         listPrepend(
@@ -800,6 +1067,12 @@ function apply_drawing_result(model, source, shape_slider, on_ok) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       ),
       $effect.batch(
         listPrepend(
@@ -889,20 +1162,6 @@ function save_model_library(model) {
   return $data.save_library(new $data.Library(model.selected, model.drawings));
 }
 
-function upsert_source(drawings, name, source) {
-  return $list.map(
-    drawings,
-    (drawing) => {
-      let $ = drawing[0] === name;
-      if ($) {
-        return [name, source];
-      } else {
-        return drawing;
-      }
-    },
-  );
-}
-
 function open_drawing(model, drawings, name, source) {
   let model$1 = new Model(
     source,
@@ -923,6 +1182,12 @@ function open_drawing(model, drawings, name, source) {
     Option$None$const,
     true,
     model.color_seed,
+    model.card_open,
+    model.view_only,
+    model.card_title,
+    model.card_pages,
+    model.card_index,
+    model.share_note,
   );
   save_model_library(model$1);
   return [
@@ -937,6 +1202,106 @@ function open_drawing(model, drawings, name, source) {
       ),
     ),
   ];
+}
+
+function save_card_draft(model) {
+  return $card.save_draft(
+    new Card(model.card_title, model.card_pages, model.card_index),
+  );
+}
+
+function layers_to_card(layers, drawings) {
+  return $list.map(
+    layers,
+    (layer) => {
+      let _block;
+      let _pipe = find_source(drawings, layer.name);
+      _block = $result.unwrap(_pipe, "");
+      let source = _block;
+      return new CardLayer(
+        layer.id,
+        layer.name,
+        source,
+        layer.x,
+        layer.y,
+        layer.size,
+        layer.rotation,
+      );
+    },
+  );
+}
+
+/**
+ * Write the open editor + imports + speed + spin into the active card page.
+ * 
+ * @ignore
+ */
+function flush_card_page(model) {
+  let $ = model.card_pages;
+  if ($ instanceof $Empty) {
+    return model;
+  } else {
+    return new Model(
+      model.source,
+      model.code_open,
+      model.controls_open,
+      model.output,
+      model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
+      model.anim_clock,
+      model.auto_spin,
+      model.speed,
+      model.paused,
+      model.drawings,
+      model.selected,
+      model.layers,
+      model.layer_focus,
+      model.layer_panel,
+      model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      $card.set_page_canvas(
+        model.card_pages,
+        model.card_index,
+        model.source,
+        layers_to_card(model.layers, model.drawings),
+        model.speed,
+        model.auto_spin,
+      ),
+      model.card_index,
+      model.share_note,
+    );
+  }
+}
+
+/**
+ * Snapshot pages for sharing; requires at least a Cover.
+ * 
+ * @ignore
+ */
+function share_card_from_model(model) {
+  let model$1 = flush_card_page(model);
+  let $ = model$1.card_pages;
+  if ($ instanceof $Empty) {
+    return new Error("Add a Cover page before sharing");
+  } else {
+    let pages = $;
+    let $1 = $card.share_url(new Card(model$1.card_title, pages, 0));
+    if ($1 instanceof Ok) {
+      let url = $1[0];
+      save_card_draft(model$1);
+      return new Ok([model$1, url]);
+    } else {
+      return $1;
+    }
+  }
+}
+
+function reset_clock() {
+  return $effect.from((_) => { return $render.reset_clock(); });
 }
 
 /**
@@ -954,6 +1319,140 @@ function push_drawing(paths) {
       return $render.set_drawing(rendered);
     },
   );
+}
+
+/**
+ * Restore page source + layers + speed + spin, then remount editor and replay.
+ * 
+ * @ignore
+ */
+function open_card_page(model, index) {
+  let $ = $card.page_at(model.card_pages, index);
+  if ($ instanceof Ok) {
+    let page = $[0];
+    let layers = card_to_layers(page.layers);
+    let _block;
+    if (layers instanceof $Empty) {
+      _block = Option$None$const;
+    } else {
+      let first = layers.head;
+      _block = new Some(first.id);
+    }
+    let layer_focus = _block;
+    let drawings = upsert_card_layer_sources(model.drawings, page.layers);
+    let model$1 = new Model(
+      page.source,
+      model.code_open,
+      model.controls_open,
+      model.output,
+      model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
+      0,
+      page.auto_spin,
+      page.speed,
+      model.paused,
+      drawings,
+      model.selected,
+      layers,
+      layer_focus,
+      true,
+      model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      index,
+      model.share_note,
+    );
+    let $1 = apply_drawing_result(
+      model$1,
+      page.source,
+      model$1.shape_slider,
+      (paths) => {
+        return $effect.batch(
+          listPrepend(
+            push_drawing(paths),
+            listPrepend(reset_clock(), $List$Empty$const),
+          ),
+        );
+      },
+    );
+    let model$2 = $1[0];
+    let draw_effect = $1[1];
+    let _block$1;
+    let $2 = model$2.paused;
+    if ($2) {
+      _block$1 = $effect.none();
+    } else {
+      _block$1 = set_speed(page.speed);
+    }
+    let speed_effect = _block$1;
+    return [
+      model$2,
+      $effect.batch(
+        listPrepend(
+          $editor.mount(page.source, (var0) => { return new SetCode(var0); }),
+          listPrepend(
+            draw_effect,
+            listPrepend(
+              speed_effect,
+              listPrepend(
+                $effect.from(
+                  (_) => {
+                    return $render.set_keep_clock_running(page.auto_spin);
+                  },
+                ),
+                $List$Empty$const,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
+  } else {
+    return [model, $effect.none()];
+  }
+}
+
+function relabel_card_pages(pages) {
+  return $list.index_map(
+    pages,
+    (page, i) => {
+      let _block;
+      if (i === 0) {
+        _block = "Cover";
+      } else {
+        let n = i;
+        _block = "Message " + $int.to_string(n);
+      }
+      let label = _block;
+      return new CardPage(
+        label,
+        page.source,
+        page.layers,
+        page.speed,
+        page.auto_spin,
+      );
+    },
+  );
+}
+
+/**
+ * Keep the active card page in sync while editing; persist the draft.
+ * 
+ * @ignore
+ */
+function sync_card_canvas(model) {
+  let $ = model.card_open && (!(model.card_pages instanceof $Empty));
+  if ($) {
+    let model$1 = flush_card_page(model);
+    save_card_draft(model$1);
+    return model$1;
+  } else {
+    return model;
+  }
 }
 
 function clamp_layer_rotation(n) {
@@ -1047,10 +1546,6 @@ function set_zoom(zoom) {
   return $effect.from((_) => { return $render.set_zoom(zoom); });
 }
 
-function set_speed(rate) {
-  return $effect.from((_) => { return $render.set_speed(rate); });
-}
-
 /**
  * Replace the drawing and jump the clock to 0 so the reveal plays again.
  * 
@@ -1105,35 +1600,86 @@ function clamp_zoom(z) {
   }
 }
 
-function reset_clock() {
-  return $effect.from((_) => { return $render.reset_clock(); });
-}
-
 export function update(model, msg) {
   if (msg instanceof SetCode) {
     let text = msg[0];
-    let drawings = upsert_source(model.drawings, model.selected, text);
-    let model$1 = new Model(
-      model.source,
-      model.code_open,
-      model.controls_open,
-      model.output,
-      model.shape_slider,
-      model.rotate_slider,
-      model.gap_slider,
-      model.zoom,
-      0,
-      model.auto_spin,
-      model.speed,
-      model.paused,
-      drawings,
-      model.selected,
-      model.layers,
-      model.layer_focus,
-      model.layer_panel,
-      model.color_seed,
-    );
-    save_model_library(model$1);
+    let _block;
+    let $ = model.view_only;
+    if ($) {
+      _block = new Model(
+        text,
+        model.code_open,
+        model.controls_open,
+        model.output,
+        model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
+        0,
+        model.auto_spin,
+        model.speed,
+        model.paused,
+        model.drawings,
+        model.selected,
+        model.layers,
+        model.layer_focus,
+        model.layer_panel,
+        model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
+      );
+    } else {
+      let drawings = upsert_source(model.drawings, model.selected, text);
+      let _block$1;
+      let $1 = model.card_open && (!(model.card_pages instanceof $Empty));
+      if ($1) {
+        _block$1 = $card.set_page_canvas(
+          model.card_pages,
+          model.card_index,
+          text,
+          layers_to_card(model.layers, drawings),
+          model.speed,
+          model.auto_spin,
+        );
+      } else {
+        _block$1 = model.card_pages;
+      }
+      let pages = _block$1;
+      let model$1 = new Model(
+        text,
+        model.code_open,
+        model.controls_open,
+        model.output,
+        model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
+        0,
+        model.auto_spin,
+        model.speed,
+        model.paused,
+        drawings,
+        model.selected,
+        model.layers,
+        model.layer_focus,
+        model.layer_panel,
+        model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        pages,
+        model.card_index,
+        model.share_note,
+      );
+      save_model_library(model$1);
+      save_card_draft(model$1);
+      _block = model$1;
+    }
+    let model$1 = _block;
     return apply_drawing_result(
       model$1,
       text,
@@ -1179,6 +1725,12 @@ export function update(model, msg) {
       model.layer_focus,
       model.layer_panel,
       model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      model.share_note,
     );
     return apply_drawing_result(
       model$1,
@@ -1211,6 +1763,12 @@ export function update(model, msg) {
       model.layer_focus,
       model.layer_panel,
       model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      model.share_note,
     );
     return apply_drawing_result(
       model$1,
@@ -1240,6 +1798,12 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       ),
       set_zoom(zoom),
     ];
@@ -1265,6 +1829,12 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       ),
       set_zoom(zoom),
     ];
@@ -1274,7 +1844,8 @@ export function update(model, msg) {
     let _pipe = parse_speed(raw);
     _block = $result.unwrap(_pipe, model.speed);
     let speed = _block;
-    let model$1 = new Model(
+    let _block$1;
+    let _pipe$1 = new Model(
       model.source,
       model.code_open,
       model.controls_open,
@@ -1293,7 +1864,15 @@ export function update(model, msg) {
       model.layer_focus,
       model.layer_panel,
       model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      model.share_note,
     );
+    _block$1 = sync_card_canvas(_pipe$1);
+    let model$1 = _block$1;
     let $ = model$1.paused;
     if ($) {
       return [model$1, $effect.none()];
@@ -1323,6 +1902,12 @@ export function update(model, msg) {
           model.layer_focus,
           model.layer_panel,
           model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          model.share_note,
         ),
         set_speed(model.speed),
       ];
@@ -1347,12 +1932,19 @@ export function update(model, msg) {
           model.layer_focus,
           model.layer_panel,
           model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          model.share_note,
         ),
         set_speed(0.0),
       ];
     }
   } else if (msg instanceof ToggleAutoSpin) {
-    let model$1 = new Model(
+    let _block;
+    let _pipe = new Model(
       model.source,
       model.code_open,
       model.controls_open,
@@ -1371,7 +1963,15 @@ export function update(model, msg) {
       model.layer_focus,
       model.layer_panel,
       model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      model.share_note,
     );
+    _block = sync_card_canvas(_pipe);
+    let model$1 = _block;
     let $ = apply_drawing_result(
       model$1,
       model$1.source,
@@ -1421,6 +2021,12 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       );
       return apply_drawing_result(
         model$1,
@@ -1449,6 +2055,12 @@ export function update(model, msg) {
       model.layer_focus,
       model.layer_panel,
       $int.random(1_000_000_000),
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      model.share_note,
     );
     let $ = apply_drawing_result(
       model$1,
@@ -1498,6 +2110,12 @@ export function update(model, msg) {
       model.layer_focus,
       model.layer_panel,
       model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      model.share_note,
     );
     let $ = apply_drawing_result(
       model$1,
@@ -1576,6 +2194,12 @@ export function update(model, msg) {
             model.layer_focus,
             model.layer_panel,
             model.color_seed,
+            model.card_open,
+            model.view_only,
+            model.card_title,
+            model.card_pages,
+            model.card_index,
+            model.share_note,
           );
           save_model_library(model$1);
           return [model$1, $effect.none()];
@@ -1646,6 +2270,12 @@ export function update(model, msg) {
           model.layer_focus,
           model.layer_panel,
           model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          model.share_note,
         ),
         $effect.from(
           (dispatch) => {
@@ -1682,6 +2312,12 @@ export function update(model, msg) {
           model.layer_focus,
           model.layer_panel,
           model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          model.share_note,
         ),
         $effect.batch(
           listPrepend(
@@ -1725,6 +2361,12 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       );
       let $1 = apply_drawing_result(
         model$1,
@@ -1775,6 +2417,12 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       );
       let $2 = run_composed(
         model$1,
@@ -1823,6 +2471,12 @@ export function update(model, msg) {
             model$1.layer_focus,
             model$1.layer_panel,
             model$1.color_seed,
+            model$1.card_open,
+            model$1.view_only,
+            model$1.card_title,
+            model$1.card_pages,
+            model$1.card_index,
+            model$1.share_note,
           ),
           $effect.batch(
             listPrepend(
@@ -1859,7 +2513,8 @@ export function update(model, msg) {
         let $ = find_source(model.drawings, n$1);
         if ($ instanceof Ok) {
           let id = fresh_layer_id(model.layers, n$1);
-          let model$1 = new Model(
+          let _block;
+          let _pipe = new Model(
             model.source,
             model.code_open,
             model.controls_open,
@@ -1881,7 +2536,15 @@ export function update(model, msg) {
             new Some(id),
             true,
             model.color_seed,
+            model.card_open,
+            model.view_only,
+            model.card_title,
+            model.card_pages,
+            model.card_index,
+            model.share_note,
           );
+          _block = sync_card_canvas(_pipe);
+          let model$1 = _block;
           return apply_drawing_result(
             model$1,
             model$1.source,
@@ -1917,7 +2580,8 @@ export function update(model, msg) {
       _block = $;
     }
     let layer_focus = _block;
-    let model$1 = new Model(
+    let _block$1;
+    let _pipe = new Model(
       model.source,
       model.code_open,
       model.controls_open,
@@ -1936,7 +2600,15 @@ export function update(model, msg) {
       layer_focus,
       model.layer_panel,
       model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      model.share_note,
     );
+    _block$1 = sync_card_canvas(_pipe);
+    let model$1 = _block$1;
     return apply_drawing_result(
       model$1,
       model$1.source,
@@ -1967,6 +2639,12 @@ export function update(model, msg) {
           new Some(id),
           true,
           model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          model.share_note,
         ),
         $effect.none(),
       ];
@@ -1983,7 +2661,8 @@ export function update(model, msg) {
       let _pipe$1 = $result.unwrap(_pipe, layer.x);
       _block = clamp_layer_offset(_pipe$1);
       let x = _block;
-      let model$1 = new Model(
+      let _block$1;
+      let _pipe$2 = new Model(
         model.source,
         model.code_open,
         model.controls_open,
@@ -2012,7 +2691,15 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       );
+      _block$1 = sync_card_canvas(_pipe$2);
+      let model$1 = _block$1;
       return apply_drawing_result(
         model$1,
         model$1.source,
@@ -2032,7 +2719,8 @@ export function update(model, msg) {
       let _pipe$1 = $result.unwrap(_pipe, layer.y);
       _block = clamp_layer_offset(_pipe$1);
       let y = _block;
-      let model$1 = new Model(
+      let _block$1;
+      let _pipe$2 = new Model(
         model.source,
         model.code_open,
         model.controls_open,
@@ -2061,7 +2749,15 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       );
+      _block$1 = sync_card_canvas(_pipe$2);
+      let model$1 = _block$1;
       return apply_drawing_result(
         model$1,
         model$1.source,
@@ -2081,7 +2777,8 @@ export function update(model, msg) {
       let _pipe$1 = $result.unwrap(_pipe, layer.size);
       _block = clamp_layer_size(_pipe$1);
       let size = _block;
-      let model$1 = new Model(
+      let _block$1;
+      let _pipe$2 = new Model(
         model.source,
         model.code_open,
         model.controls_open,
@@ -2110,7 +2807,15 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       );
+      _block$1 = sync_card_canvas(_pipe$2);
+      let model$1 = _block$1;
       return apply_drawing_result(
         model$1,
         model$1.source,
@@ -2130,7 +2835,8 @@ export function update(model, msg) {
       let _pipe$1 = $result.unwrap(_pipe, layer.rotation);
       _block = clamp_layer_rotation(_pipe$1);
       let rotation = _block;
-      let model$1 = new Model(
+      let _block$1;
+      let _pipe$2 = new Model(
         model.source,
         model.code_open,
         model.controls_open,
@@ -2159,7 +2865,15 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       );
+      _block$1 = sync_card_canvas(_pipe$2);
+      let model$1 = _block$1;
       return apply_drawing_result(
         model$1,
         model$1.source,
@@ -2174,29 +2888,36 @@ export function update(model, msg) {
     if ($ instanceof $Empty) {
       return [model, $effect.none()];
     } else {
-      return [
-        new Model(
-          model.source,
-          model.code_open,
-          model.controls_open,
-          model.output,
-          model.shape_slider,
-          model.rotate_slider,
-          model.gap_slider,
-          model.zoom,
-          model.anim_clock,
-          model.auto_spin,
-          model.speed,
-          model.paused,
-          model.drawings,
-          model.selected,
-          model.layers,
-          Option$None$const,
-          false,
-          model.color_seed,
-        ),
-        $effect.none(),
-      ];
+      let _block;
+      let _pipe = new Model(
+        model.source,
+        model.code_open,
+        model.controls_open,
+        model.output,
+        model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
+        model.anim_clock,
+        model.auto_spin,
+        model.speed,
+        model.paused,
+        model.drawings,
+        model.selected,
+        model.layers,
+        Option$None$const,
+        false,
+        model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
+      );
+      _block = sync_card_canvas(_pipe);
+      let model$1 = _block;
+      return [model$1, $effect.none()];
     }
   } else if (msg instanceof EditLayers) {
     return [
@@ -2219,6 +2940,12 @@ export function update(model, msg) {
         model.layer_focus,
         true,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       ),
       $effect.none(),
     ];
@@ -2243,10 +2970,16 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       ),
       $effect.none(),
     ];
-  } else {
+  } else if (msg instanceof ToggleControls) {
     return [
       new Model(
         model.source,
@@ -2267,9 +3000,580 @@ export function update(model, msg) {
         model.layer_focus,
         model.layer_panel,
         model.color_seed,
+        model.card_open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        model.share_note,
       ),
       $effect.none(),
     ];
+  } else if (msg instanceof ToggleCard) {
+    let $ = model.view_only;
+    if ($) {
+      return [model, $effect.none()];
+    } else {
+      let open = !model.card_open;
+      let model$1 = new Model(
+        model.source,
+        model.code_open,
+        model.controls_open,
+        model.output,
+        model.shape_slider,
+        model.rotate_slider,
+        model.gap_slider,
+        model.zoom,
+        model.anim_clock,
+        model.auto_spin,
+        model.speed,
+        model.paused,
+        model.drawings,
+        model.selected,
+        model.layers,
+        model.layer_focus,
+        model.layer_panel,
+        model.color_seed,
+        open,
+        model.view_only,
+        model.card_title,
+        model.card_pages,
+        model.card_index,
+        "",
+      );
+      if (open) {
+        save_card_draft(model$1);
+      } else {
+        undefined;
+      }
+      return [model$1, $effect.none()];
+    }
+  } else if (msg instanceof SetCardTitle) {
+    let title = msg[0];
+    let model$1 = new Model(
+      model.source,
+      model.code_open,
+      model.controls_open,
+      model.output,
+      model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
+      model.anim_clock,
+      model.auto_spin,
+      model.speed,
+      model.paused,
+      model.drawings,
+      model.selected,
+      model.layers,
+      model.layer_focus,
+      model.layer_panel,
+      model.color_seed,
+      model.card_open,
+      model.view_only,
+      title,
+      model.card_pages,
+      model.card_index,
+      "",
+    );
+    save_card_draft(model$1);
+    return [model$1, $effect.none()];
+  } else if (msg instanceof SetCardCover) {
+    let canvas_layers = layers_to_card(model.layers, model.drawings);
+    let _block;
+    let $ = model.card_pages;
+    if ($ instanceof $Empty) {
+      _block = listPrepend(
+        $card.page_with_canvas(
+          "Cover",
+          model.source,
+          canvas_layers,
+          model.speed,
+          model.auto_spin,
+        ),
+        $List$Empty$const,
+      );
+    } else {
+      let rest = $.tail;
+      _block = listPrepend(
+        $card.page_with_canvas(
+          "Cover",
+          model.source,
+          canvas_layers,
+          model.speed,
+          model.auto_spin,
+        ),
+        rest,
+      );
+    }
+    let pages = _block;
+    let model$1 = new Model(
+      model.source,
+      model.code_open,
+      model.controls_open,
+      model.output,
+      model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
+      model.anim_clock,
+      model.auto_spin,
+      model.speed,
+      model.paused,
+      model.drawings,
+      model.selected,
+      model.layers,
+      model.layer_focus,
+      model.layer_panel,
+      model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      pages,
+      0,
+      "",
+    );
+    save_card_draft(model$1);
+    return open_card_page(model$1, 0);
+  } else if (msg instanceof AddCardMessage) {
+    let canvas_layers = layers_to_card(model.layers, model.drawings);
+    let _block;
+    let $ = model.card_pages;
+    if ($ instanceof $Empty) {
+      _block = listPrepend(
+        $card.page_with_canvas(
+          "Cover",
+          model.source,
+          canvas_layers,
+          model.speed,
+          model.auto_spin,
+        ),
+        listPrepend(
+          new CardPage(
+            "Message 1",
+            model.source,
+            $List$Empty$const,
+            model.speed,
+            model.auto_spin,
+          ),
+          $List$Empty$const,
+        ),
+      );
+    } else {
+      let pages = $;
+      let pages$1 = $card.set_page_canvas(
+        pages,
+        model.card_index,
+        model.source,
+        canvas_layers,
+        model.speed,
+        model.auto_spin,
+      );
+      _block = $list.append(
+        pages$1,
+        listPrepend(
+          new CardPage(
+            $card.next_message_label(pages$1),
+            model.source,
+            $List$Empty$const,
+            model.speed,
+            model.auto_spin,
+          ),
+          $List$Empty$const,
+        ),
+      );
+    }
+    let pages = _block;
+    let index = $list.length(pages) - 1;
+    let model$1 = new Model(
+      model.source,
+      model.code_open,
+      model.controls_open,
+      model.output,
+      model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
+      model.anim_clock,
+      model.auto_spin,
+      model.speed,
+      model.paused,
+      model.drawings,
+      model.selected,
+      model.layers,
+      model.layer_focus,
+      model.layer_panel,
+      model.color_seed,
+      model.card_open,
+      model.view_only,
+      model.card_title,
+      pages,
+      index,
+      "",
+    );
+    save_card_draft(model$1);
+    return open_card_page(model$1, index);
+  } else if (msg instanceof SelectCardPage) {
+    let index = msg[0];
+    let model$1 = flush_card_page(model);
+    let index$1 = $card.clamp_index(model$1.card_pages, index);
+    let model$2 = new Model(
+      model$1.source,
+      model$1.code_open,
+      model$1.controls_open,
+      model$1.output,
+      model$1.shape_slider,
+      model$1.rotate_slider,
+      model$1.gap_slider,
+      model$1.zoom,
+      model$1.anim_clock,
+      model$1.auto_spin,
+      model$1.speed,
+      model$1.paused,
+      model$1.drawings,
+      model$1.selected,
+      model$1.layers,
+      model$1.layer_focus,
+      model$1.layer_panel,
+      model$1.color_seed,
+      model$1.card_open,
+      model$1.view_only,
+      model$1.card_title,
+      model$1.card_pages,
+      index$1,
+      "",
+    );
+    let $ = model$2.view_only;
+    if ($) {
+      undefined;
+    } else {
+      save_card_draft(model$2);
+    }
+    return open_card_page(model$2, index$1);
+  } else if (msg instanceof RemoveCardPage) {
+    let index = msg[0];
+    let $ = model.view_only;
+    if ($) {
+      return [model, $effect.none()];
+    } else {
+      let model$1 = flush_card_page(model);
+      let _block;
+      let _pipe = $list.index_map(
+        model$1.card_pages,
+        (page, i) => { return [i, page]; },
+      );
+      let _pipe$1 = $list.filter_map(
+        _pipe,
+        (pair) => {
+          let $1 = pair[0] === index;
+          if ($1) {
+            return new Error(undefined);
+          } else {
+            return new Ok(pair[1]);
+          }
+        },
+      );
+      _block = relabel_card_pages(_pipe$1);
+      let pages = _block;
+      let index$1 = $card.clamp_index(pages, model$1.card_index);
+      let model$2 = new Model(
+        model$1.source,
+        model$1.code_open,
+        model$1.controls_open,
+        model$1.output,
+        model$1.shape_slider,
+        model$1.rotate_slider,
+        model$1.gap_slider,
+        model$1.zoom,
+        model$1.anim_clock,
+        model$1.auto_spin,
+        model$1.speed,
+        model$1.paused,
+        model$1.drawings,
+        model$1.selected,
+        model$1.layers,
+        model$1.layer_focus,
+        model$1.layer_panel,
+        model$1.color_seed,
+        model$1.card_open,
+        model$1.view_only,
+        model$1.card_title,
+        pages,
+        index$1,
+        "",
+      );
+      save_card_draft(model$2);
+      if (pages instanceof $Empty) {
+        return [model$2, $effect.none()];
+      } else {
+        return open_card_page(model$2, index$1);
+      }
+    }
+  } else if (msg instanceof CopyShareLink) {
+    let $ = share_card_from_model(model);
+    if ($ instanceof Ok) {
+      let model$1 = $[0][0];
+      let url = $[0][1];
+      let $1 = $data.copy_text(url);
+      if ($1) {
+        return [
+          new Model(
+            model$1.source,
+            model$1.code_open,
+            model$1.controls_open,
+            model$1.output,
+            model$1.shape_slider,
+            model$1.rotate_slider,
+            model$1.gap_slider,
+            model$1.zoom,
+            model$1.anim_clock,
+            model$1.auto_spin,
+            model$1.speed,
+            model$1.paused,
+            model$1.drawings,
+            model$1.selected,
+            model$1.layers,
+            model$1.layer_focus,
+            model$1.layer_panel,
+            model$1.color_seed,
+            model$1.card_open,
+            model$1.view_only,
+            model$1.card_title,
+            model$1.card_pages,
+            model$1.card_index,
+            "Link copied",
+          ),
+          $effect.none(),
+        ];
+      } else {
+        return [
+          new Model(
+            model$1.source,
+            model$1.code_open,
+            model$1.controls_open,
+            model$1.output,
+            model$1.shape_slider,
+            model$1.rotate_slider,
+            model$1.gap_slider,
+            model$1.zoom,
+            model$1.anim_clock,
+            model$1.auto_spin,
+            model$1.speed,
+            model$1.paused,
+            model$1.drawings,
+            model$1.selected,
+            model$1.layers,
+            model$1.layer_focus,
+            model$1.layer_panel,
+            model$1.color_seed,
+            model$1.card_open,
+            model$1.view_only,
+            model$1.card_title,
+            model$1.card_pages,
+            model$1.card_index,
+            "Couldn't copy — select the URL bar",
+          ),
+          $effect.none(),
+        ];
+      }
+    } else {
+      let note = $[0];
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.controls_open,
+          model.output,
+          model.shape_slider,
+          model.rotate_slider,
+          model.gap_slider,
+          model.zoom,
+          model.anim_clock,
+          model.auto_spin,
+          model.speed,
+          model.paused,
+          model.drawings,
+          model.selected,
+          model.layers,
+          model.layer_focus,
+          model.layer_panel,
+          model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          note,
+        ),
+        $effect.none(),
+      ];
+    }
+  } else if (msg instanceof ShareEmail) {
+    let $ = share_card_from_model(model);
+    if ($ instanceof Ok) {
+      let model$1 = $[0][0];
+      let url = $[0][1];
+      let mail = $card.mailto_url(
+        new Card(model$1.card_title, model$1.card_pages, model$1.card_index),
+        url,
+      );
+      return [
+        new Model(
+          model$1.source,
+          model$1.code_open,
+          model$1.controls_open,
+          model$1.output,
+          model$1.shape_slider,
+          model$1.rotate_slider,
+          model$1.gap_slider,
+          model$1.zoom,
+          model$1.anim_clock,
+          model$1.auto_spin,
+          model$1.speed,
+          model$1.paused,
+          model$1.drawings,
+          model$1.selected,
+          model$1.layers,
+          model$1.layer_focus,
+          model$1.layer_panel,
+          model$1.color_seed,
+          model$1.card_open,
+          model$1.view_only,
+          model$1.card_title,
+          model$1.card_pages,
+          model$1.card_index,
+          "Opening email…",
+        ),
+        $effect.from((_) => { return $data.open_url(mail); }),
+      ];
+    } else {
+      let note = $[0];
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.controls_open,
+          model.output,
+          model.shape_slider,
+          model.rotate_slider,
+          model.gap_slider,
+          model.zoom,
+          model.anim_clock,
+          model.auto_spin,
+          model.speed,
+          model.paused,
+          model.drawings,
+          model.selected,
+          model.layers,
+          model.layer_focus,
+          model.layer_panel,
+          model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          note,
+        ),
+        $effect.none(),
+      ];
+    }
+  } else if (msg instanceof ShareSms) {
+    let $ = share_card_from_model(model);
+    if ($ instanceof Ok) {
+      let model$1 = $[0][0];
+      let url = $[0][1];
+      return [
+        new Model(
+          model$1.source,
+          model$1.code_open,
+          model$1.controls_open,
+          model$1.output,
+          model$1.shape_slider,
+          model$1.rotate_slider,
+          model$1.gap_slider,
+          model$1.zoom,
+          model$1.anim_clock,
+          model$1.auto_spin,
+          model$1.speed,
+          model$1.paused,
+          model$1.drawings,
+          model$1.selected,
+          model$1.layers,
+          model$1.layer_focus,
+          model$1.layer_panel,
+          model$1.color_seed,
+          model$1.card_open,
+          model$1.view_only,
+          model$1.card_title,
+          model$1.card_pages,
+          model$1.card_index,
+          "Opening messages…",
+        ),
+        $effect.from((_) => { return $data.open_url($card.sms_url(url)); }),
+      ];
+    } else {
+      let note = $[0];
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.controls_open,
+          model.output,
+          model.shape_slider,
+          model.rotate_slider,
+          model.gap_slider,
+          model.zoom,
+          model.anim_clock,
+          model.auto_spin,
+          model.speed,
+          model.paused,
+          model.drawings,
+          model.selected,
+          model.layers,
+          model.layer_focus,
+          model.layer_panel,
+          model.color_seed,
+          model.card_open,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          note,
+        ),
+        $effect.none(),
+      ];
+    }
+  } else {
+    let model$1 = new Model(
+      model.source,
+      true,
+      model.controls_open,
+      model.output,
+      model.shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      model.zoom,
+      model.anim_clock,
+      model.auto_spin,
+      model.speed,
+      model.paused,
+      model.drawings,
+      model.selected,
+      model.layers,
+      model.layer_focus,
+      true,
+      model.color_seed,
+      true,
+      false,
+      model.card_title,
+      model.card_pages,
+      model.card_index,
+      "Editing shared card",
+    );
+    save_card_draft(model$1);
+    $data.set_hash("");
+    return [model$1, $effect.none()];
   }
 }
 
@@ -2297,7 +3601,7 @@ function view_reveal_controls(model) {
   }
 }
 
-function view_controls_open(model) {
+function view_controls_full(model) {
   let _block;
   let $1 = model.paused;
   if ($1) {
@@ -2680,10 +3984,499 @@ function view_controls_open(model) {
   );
 }
 
+/**
+ * Shared-card recipients: Pause / Restart only.
+ * 
+ * @ignore
+ */
+function view_controls_view_only(model) {
+  let _block;
+  let $1 = model.paused;
+  if ($1) {
+    _block = ["Play", "Resume animation"];
+  } else {
+    _block = ["Pause", "Pause animation"];
+  }
+  let $ = _block;
+  let pause_label = $[0];
+  let pause_title = $[1];
+  return $html.div(
+    listPrepend($attr.class$("controls controls-view-only"), $List$Empty$const),
+    listPrepend(
+      $html.div(
+        listPrepend($attr.class$("control-row"), $List$Empty$const),
+        listPrepend(
+          $html.button(
+            listPrepend(
+              $attr.class$("icon-btn"),
+              listPrepend(
+                $attr.attribute("title", pause_title),
+                listPrepend(
+                  $event.on_click(Msg$TogglePause$const),
+                  $List$Empty$const,
+                ),
+              ),
+            ),
+            listPrepend($html.text(pause_label), $List$Empty$const),
+          ),
+          listPrepend(
+            $html.button(
+              listPrepend(
+                $attr.class$("icon-btn"),
+                listPrepend(
+                  $attr.attribute("title", "Restart animation from the start"),
+                  listPrepend(
+                    $event.on_click(Msg$RestartAnimation$const),
+                    $List$Empty$const,
+                  ),
+                ),
+              ),
+              listPrepend($html.text("Restart"), $List$Empty$const),
+            ),
+            $List$Empty$const,
+          ),
+        ),
+      ),
+      $List$Empty$const,
+    ),
+  );
+}
+
+function view_controls_open(model) {
+  let $ = model.view_only;
+  if ($) {
+    return view_controls_view_only(model);
+  } else {
+    return view_controls_full(model);
+  }
+}
+
 function view_controls(model) {
   let $ = model.controls_open;
   if ($) {
     return view_controls_open(model);
+  } else {
+    return $element.none();
+  }
+}
+
+/**
+ * Cover / message page strip, compose flip, and share actions.
+ * 
+ * @ignore
+ */
+function view_card_panel(model) {
+  let $ = model.card_open;
+  if ($) {
+    let _block;
+    let $1 = model.view_only;
+    if ($1) {
+      _block = $html.div(
+        listPrepend($attr.class$("card-view-banner"), $List$Empty$const),
+        listPrepend(
+          $html.span(
+            listPrepend($attr.class$("card-view-label"), $List$Empty$const),
+            listPrepend(
+              $html.text(
+                (() => {
+                  let $2 = $string.trim(model.card_title);
+                  if ($2 === "") {
+                    return "Greeting card";
+                  } else {
+                    return $2;
+                  }
+                })(),
+              ),
+              $List$Empty$const,
+            ),
+          ),
+          $List$Empty$const,
+        ),
+      );
+    } else {
+      _block = $html.div(
+        listPrepend($attr.class$("card-title-row"), $List$Empty$const),
+        listPrepend(
+          $html.label(
+            listPrepend($attr.class$("card-title-label"), $List$Empty$const),
+            listPrepend(
+              $html.span(
+                $List$Empty$const,
+                listPrepend($html.text("Card title"), $List$Empty$const),
+              ),
+              listPrepend(
+                $html.input(
+                  listPrepend(
+                    $attr.type_("text"),
+                    listPrepend(
+                      $attr.class$("card-title-input"),
+                      listPrepend(
+                        $attr.attribute("data-test-id", "card-title"),
+                        listPrepend(
+                          $attr.attribute("placeholder", "Happy birthday…"),
+                          listPrepend(
+                            $attr.value(model.card_title),
+                            listPrepend(
+                              $event.on_input(
+                                (var0) => { return new SetCardTitle(var0); },
+                              ),
+                              $List$Empty$const,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                $List$Empty$const,
+              ),
+            ),
+          ),
+          $List$Empty$const,
+        ),
+      );
+    }
+    let title_block = _block;
+    let page_chips = $list.index_map(
+      model.card_pages,
+      (page, i) => {
+        let focused = i === model.card_index;
+        let _block$1;
+        if (focused) {
+          _block$1 = "card-page-chip card-page-chip-focused";
+        } else {
+          _block$1 = "card-page-chip";
+        }
+        let chip_class = _block$1;
+        return $html.div(
+          listPrepend($attr.class$("card-page-row"), $List$Empty$const),
+          listPrepend(
+            $html.button(
+              listPrepend(
+                $attr.class$(chip_class),
+                listPrepend(
+                  $attr.attribute(
+                    "data-test-id",
+                    "card-page-" + $int.to_string(i),
+                  ),
+                  listPrepend(
+                    $attr.attribute("title", "Show " + page.label),
+                    listPrepend(
+                      $event.on_click(new SelectCardPage(i)),
+                      $List$Empty$const,
+                    ),
+                  ),
+                ),
+              ),
+              listPrepend($html.text(page.label), $List$Empty$const),
+            ),
+            listPrepend(
+              (() => {
+                let $2 = model.view_only;
+                if ($2) {
+                  return $element.none();
+                } else {
+                  return $html.button(
+                    listPrepend(
+                      $attr.class$("card-page-remove"),
+                      listPrepend(
+                        $attr.attribute(
+                          "data-test-id",
+                          "card-page-remove-" + $int.to_string(i),
+                        ),
+                        listPrepend(
+                          $attr.attribute("title", "Remove " + page.label),
+                          listPrepend(
+                            $event.on_click(new RemoveCardPage(i)),
+                            $List$Empty$const,
+                          ),
+                        ),
+                      ),
+                    ),
+                    listPrepend($html.text("×"), $List$Empty$const),
+                  );
+                }
+              })(),
+              $List$Empty$const,
+            ),
+          ),
+        );
+      },
+    );
+    let _block$1;
+    let $2 = model.view_only;
+    if ($2) {
+      _block$1 = $element.none();
+    } else {
+      _block$1 = $html.div(
+        listPrepend($attr.class$("card-builder-actions"), $List$Empty$const),
+        listPrepend(
+          $html.button(
+            listPrepend(
+              $attr.class$("icon-btn"),
+              listPrepend(
+                $attr.attribute("data-test-id", "card-set-cover"),
+                listPrepend(
+                  $attr.attribute(
+                    "title",
+                    "Use the current drawing as the Cover page",
+                  ),
+                  listPrepend(
+                    $event.on_click(Msg$SetCardCover$const),
+                    $List$Empty$const,
+                  ),
+                ),
+              ),
+            ),
+            listPrepend($html.text("Set Cover"), $List$Empty$const),
+          ),
+          listPrepend(
+            $html.button(
+              listPrepend(
+                $attr.class$("icon-btn"),
+                listPrepend(
+                  $attr.attribute("data-test-id", "card-add-message"),
+                  listPrepend(
+                    $attr.attribute(
+                      "title",
+                      "Append the current drawing as a Message page",
+                    ),
+                    listPrepend(
+                      $event.on_click(Msg$AddCardMessage$const),
+                      $List$Empty$const,
+                    ),
+                  ),
+                ),
+              ),
+              listPrepend($html.text("+ Message"), $List$Empty$const),
+            ),
+            $List$Empty$const,
+          ),
+        ),
+      );
+    }
+    let builder_actions = _block$1;
+    let _block$2;
+    let $3 = model.card_pages;
+    if ($3 instanceof $Empty) {
+      _block$2 = $element.none();
+    } else if ($3.tail instanceof $Empty) {
+      _block$2 = $element.none();
+    } else {
+      let prev = model.card_index - 1;
+      let next = model.card_index + 1;
+      let can_prev = prev >= 0;
+      let can_next = next < $list.length(model.card_pages);
+      _block$2 = $html.div(
+        listPrepend($attr.class$("card-nav"), $List$Empty$const),
+        listPrepend(
+          $html.button(
+            listPrepend(
+              $attr.class$("icon-btn"),
+              listPrepend(
+                $attr.attribute("data-test-id", "card-prev"),
+                listPrepend(
+                  $attr.attribute("title", "Previous page"),
+                  listPrepend(
+                    $attr.disabled(!can_prev),
+                    listPrepend(
+                      $event.on_click(new SelectCardPage(prev)),
+                      $List$Empty$const,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            listPrepend($html.text("‹ Prev"), $List$Empty$const),
+          ),
+          listPrepend(
+            $html.span(
+              listPrepend($attr.class$("card-nav-readout"), $List$Empty$const),
+              listPrepend(
+                $html.text(
+                  ($int.to_string(model.card_index + 1) + " / ") + $int.to_string(
+                    $list.length(model.card_pages),
+                  ),
+                ),
+                $List$Empty$const,
+              ),
+            ),
+            listPrepend(
+              $html.button(
+                listPrepend(
+                  $attr.class$("icon-btn"),
+                  listPrepend(
+                    $attr.attribute("data-test-id", "card-next"),
+                    listPrepend(
+                      $attr.attribute("title", "Next page"),
+                      listPrepend(
+                        $attr.disabled(!can_next),
+                        listPrepend(
+                          $event.on_click(new SelectCardPage(next)),
+                          $List$Empty$const,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                listPrepend($html.text("Next ›"), $List$Empty$const),
+              ),
+              $List$Empty$const,
+            ),
+          ),
+        ),
+      );
+    }
+    let nav = _block$2;
+    let _block$3;
+    let $4 = model.view_only;
+    if ($4) {
+      _block$3 = $element.none();
+    } else {
+      _block$3 = $html.div(
+        listPrepend($attr.class$("card-share"), $List$Empty$const),
+        listPrepend(
+          $html.button(
+            listPrepend(
+              $attr.class$("icon-btn"),
+              listPrepend(
+                $attr.attribute("data-test-id", "card-copy-link"),
+                listPrepend(
+                  $attr.attribute(
+                    "title",
+                    "Copy a link that opens this card in view-only mode",
+                  ),
+                  listPrepend(
+                    $event.on_click(Msg$CopyShareLink$const),
+                    $List$Empty$const,
+                  ),
+                ),
+              ),
+            ),
+            listPrepend($html.text("Copy link"), $List$Empty$const),
+          ),
+          listPrepend(
+            $html.button(
+              listPrepend(
+                $attr.class$("icon-btn"),
+                listPrepend(
+                  $attr.attribute("data-test-id", "card-email"),
+                  listPrepend(
+                    $attr.attribute(
+                      "title",
+                      "Open a mailto: draft with the share link",
+                    ),
+                    listPrepend(
+                      $event.on_click(Msg$ShareEmail$const),
+                      $List$Empty$const,
+                    ),
+                  ),
+                ),
+              ),
+              listPrepend($html.text("Email"), $List$Empty$const),
+            ),
+            listPrepend(
+              $html.button(
+                listPrepend(
+                  $attr.class$("icon-btn"),
+                  listPrepend(
+                    $attr.attribute("data-test-id", "card-sms"),
+                    listPrepend(
+                      $attr.attribute(
+                        "title",
+                        "Open an SMS draft with the share link",
+                      ),
+                      listPrepend(
+                        $event.on_click(Msg$ShareSms$const),
+                        $List$Empty$const,
+                      ),
+                    ),
+                  ),
+                ),
+                listPrepend($html.text("SMS"), $List$Empty$const),
+              ),
+              $List$Empty$const,
+            ),
+          ),
+        ),
+      );
+    }
+    let share_row = _block$3;
+    let _block$4;
+    let $5 = model.view_only;
+    let $6 = model.share_note;
+    if ($5) {
+      _block$4 = $element.none();
+    } else if ($6 === "") {
+      _block$4 = $element.none();
+    } else {
+      let text = $6;
+      _block$4 = $html.p(
+        listPrepend(
+          $attr.class$("card-share-note"),
+          listPrepend(
+            $attr.attribute("data-test-id", "card-share-note"),
+            $List$Empty$const,
+          ),
+        ),
+        listPrepend($html.text(text), $List$Empty$const),
+      );
+    }
+    let note = _block$4;
+    let _block$5;
+    let $7 = model.view_only;
+    if ($7) {
+      _block$5 = $element.none();
+    } else {
+      _block$5 = $html.div(
+        listPrepend($attr.class$("card-panel-header"), $List$Empty$const),
+        listPrepend(
+          $html.span(
+            listPrepend($attr.class$("card-panel-title"), $List$Empty$const),
+            listPrepend($html.text("greeting card"), $List$Empty$const),
+          ),
+          $List$Empty$const,
+        ),
+      );
+    }
+    let panel_header = _block$5;
+    return $html.div(
+      listPrepend(
+        $attr.class$(
+          (() => {
+            let $8 = model.view_only;
+            if ($8) {
+              return "card-panel card-panel-view-only";
+            } else {
+              return "card-panel";
+            }
+          })(),
+        ),
+        listPrepend(
+          $attr.attribute("data-test-id", "card-panel"),
+          $List$Empty$const,
+        ),
+      ),
+      listPrepend(
+        panel_header,
+        listPrepend(
+          title_block,
+          listPrepend(
+            builder_actions,
+            listPrepend(
+              $html.div(
+                listPrepend($attr.class$("card-pages"), $List$Empty$const),
+                page_chips,
+              ),
+              listPrepend(
+                nav,
+                listPrepend(share_row, listPrepend(note, $List$Empty$const)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   } else {
     return $element.none();
   }
@@ -3093,7 +4886,7 @@ function view_layer_panel_open(model) {
 /**
  * Pick another library drawing to live-import under the current canvas.
  * Click a chip to focus it; pose sliders adjust only that import.
- * Submit hides the adjustment UI; imports stay drawn.
+ * Submit hides the adjustment UI; imports stay drawn. Edit imports opens it again.
  * 
  * @ignore
  */
@@ -3213,50 +5006,97 @@ function view_zoom_controls(model) {
         ),
       ),
       listPrepend(
-        $html.div(
-          listPrepend($attr.class$("export-controls"), $List$Empty$const),
-          listPrepend(
-            $html.button(
+        (() => {
+          let $1 = model.view_only;
+          if ($1) {
+            return $element.none();
+          } else {
+            return $html.div(
+              listPrepend($attr.class$("export-controls"), $List$Empty$const),
               listPrepend(
-                $attr.class$("icon-btn export-btn"),
-                listPrepend(
-                  $attr.attribute(
-                    "title",
-                    "Download the current canvas frame as a PNG",
-                  ),
+                $html.button(
                   listPrepend(
-                    $attr.attribute("data-test-id", "export-png"),
+                    $attr.class$("icon-btn export-btn"),
                     listPrepend(
-                      $event.on_click(Msg$ExportPng$const),
-                      $List$Empty$const,
-                    ),
-                  ),
-                ),
-              ),
-              listPrepend($html.text("PNG"), $List$Empty$const),
-            ),
-            listPrepend(
-              $html.button(
-                listPrepend(
-                  $attr.class$("icon-btn export-btn"),
-                  listPrepend(
-                    $attr.attribute("title", gif_title),
-                    listPrepend(
-                      $attr.attribute("data-test-id", "export-gif"),
+                      $attr.attribute(
+                        "title",
+                        "Download the current canvas frame as a PNG",
+                      ),
                       listPrepend(
-                        $event.on_click(Msg$ExportGif$const),
-                        $List$Empty$const,
+                        $attr.attribute("data-test-id", "export-png"),
+                        listPrepend(
+                          $event.on_click(Msg$ExportPng$const),
+                          $List$Empty$const,
+                        ),
                       ),
                     ),
                   ),
+                  listPrepend($html.text("PNG"), $List$Empty$const),
                 ),
-                listPrepend($html.text("GIF"), $List$Empty$const),
+                listPrepend(
+                  $html.button(
+                    listPrepend(
+                      $attr.class$("icon-btn export-btn"),
+                      listPrepend(
+                        $attr.attribute("title", gif_title),
+                        listPrepend(
+                          $attr.attribute("data-test-id", "export-gif"),
+                          listPrepend(
+                            $event.on_click(Msg$ExportGif$const),
+                            $List$Empty$const,
+                          ),
+                        ),
+                      ),
+                    ),
+                    listPrepend($html.text("GIF"), $List$Empty$const),
+                  ),
+                  listPrepend(
+                    $html.button(
+                      listPrepend(
+                        $attr.class$(
+                          (() => {
+                            let $2 = model.card_open;
+                            if ($2) {
+                              return "icon-btn export-btn card-btn card-btn-active";
+                            } else {
+                              return "icon-btn export-btn card-btn";
+                            }
+                          })(),
+                        ),
+                        listPrepend(
+                          $attr.attribute(
+                            "title",
+                            "Greeting card: cover + message pages, then copy a share link",
+                          ),
+                          listPrepend(
+                            $attr.attribute("data-test-id", "card-toggle"),
+                            listPrepend(
+                              $event.on_click(Msg$ToggleCard$const),
+                              $List$Empty$const,
+                            ),
+                          ),
+                        ),
+                      ),
+                      listPrepend($html.text("Card"), $List$Empty$const),
+                    ),
+                    $List$Empty$const,
+                  ),
+                ),
               ),
-              $List$Empty$const,
-            ),
-          ),
+            );
+          }
+        })(),
+        listPrepend(
+          (() => {
+            let $1 = model.view_only;
+            if ($1) {
+              return $element.none();
+            } else {
+              return view_layer_controls(model);
+            }
+          })(),
+          $List$Empty$const,
         ),
-        listPrepend(view_layer_controls(model), $List$Empty$const),
       ),
     ),
   );
@@ -3288,29 +5128,32 @@ function view_anim(model) {
       listPrepend(
         view_zoom_controls(model),
         listPrepend(
-          view_controls(model),
+          view_card_panel(model),
           listPrepend(
-            view_reveal_controls(model),
+            view_controls(model),
             listPrepend(
-              $html.canvas(
-                listPrepend(
-                  $attr.id("animation-canvas"),
-                  listPrepend($attr.class$("canvas"), $List$Empty$const),
-                ),
-              ),
+              view_reveal_controls(model),
               listPrepend(
-                (() => {
-                  let $ = model.output;
-                  if ($ === "") {
-                    return $element.none();
-                  } else {
-                    return $html.pre(
-                      listPrepend($attr.class$("output"), $List$Empty$const),
-                      listPrepend($html.text(model.output), $List$Empty$const),
-                    );
-                  }
-                })(),
-                $List$Empty$const,
+                $html.canvas(
+                  listPrepend(
+                    $attr.id("animation-canvas"),
+                    listPrepend($attr.class$("canvas"), $List$Empty$const),
+                  ),
+                ),
+                listPrepend(
+                  (() => {
+                    let $ = model.output;
+                    if ($ === "") {
+                      return $element.none();
+                    } else {
+                      return $html.pre(
+                        listPrepend($attr.class$("output"), $List$Empty$const),
+                        listPrepend($html.text(model.output), $List$Empty$const),
+                      );
+                    }
+                  })(),
+                  $List$Empty$const,
+                ),
               ),
             ),
           ),
@@ -3389,8 +5232,16 @@ export function view(model) {
     _block = "app code-hidden";
   }
   let app_class = _block;
+  let _block$1;
+  let $1 = model.view_only;
+  if ($1) {
+    _block$1 = app_class + " view-only";
+  } else {
+    _block$1 = app_class;
+  }
+  let app_class$1 = _block$1;
   return $html.div(
-    listPrepend($attr.class$(app_class), $List$Empty$const),
+    listPrepend($attr.class$(app_class$1), $List$Empty$const),
     listPrepend(
       $html.div(
         listPrepend($attr.class$("code-col"), $List$Empty$const),
@@ -3412,15 +5263,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      1635,
+      2436,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 49149,
-        end: 49198,
-        pattern_start: 49160,
-        pattern_end: 49165
+        start: 73033,
+        end: 73082,
+        pattern_start: 73044,
+        pattern_end: 73049
       }
     )
   }

@@ -1,6 +1,7 @@
 //// Animator -- an application for program-generated drawings.
 
 import builtins
+import card.{type Card, type CardLayer, type CardPage, Card, CardLayer, CardPage}
 import data
 import drawing
 import editor
@@ -10,6 +11,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import lustre
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
@@ -134,6 +136,15 @@ pub type Model {
     // RandomColorLine palette seed. Stable across shape slider, code edits,
     // Restart, and Pause; Reset picks a new seed for a fresh palette.
     color_seed: Int,
+    // Greeting-card builder open (cover + message pages + share).
+    card_open: Bool,
+    // Opened from a `#card=` share link — hide editor chrome, flip pages only.
+    view_only: Bool,
+    card_title: String,
+    card_pages: List(CardPage),
+    card_index: Int,
+    // Short status under Share ("Link copied", length error, …).
+    share_note: String,
   )
 }
 
@@ -186,6 +197,23 @@ pub type Msg {
   ToggleCode
   // Hide / show the bottom Pause/Spin/slider panel (like the code column).
   ToggleControls
+
+  // ── Shareable greeting card ───────────────────────────────────────────────
+  // Show / hide the card builder beside the canvas.
+  ToggleCard
+  SetCardTitle(String)
+  // Snapshot the open drawing as the Cover page (creates the card if empty).
+  SetCardCover
+  // Append the open drawing as the next Message page.
+  AddCardMessage
+  // Flip to a page (saves the current editor source into the outgoing page).
+  SelectCardPage(Int)
+  RemoveCardPage(Int)
+  CopyShareLink
+  ShareEmail
+  ShareSms
+  // Leave view-only mode and edit the opened card pages locally.
+  EditSharedCard
 }
 
 /// Frames for GIF export: covers reveal from clock 0 through the timeline end.
@@ -198,10 +226,19 @@ const gif_delay_cs_at_1x = 4
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   let library = data.load_library()
+  let seed = int.random(1_000_000_000)
+  case card.parse_hash(data.get_hash()) {
+    Ok(shared) -> init_shared_card(library, shared, seed)
+    Error(_) -> init_editor(library, seed)
+  }
+}
+
+fn init_editor(library: data.Library, color_seed: Int) -> #(Model, Effect(Msg)) {
   let source = case find_source(library.drawings, library.selected) {
     Ok(src) -> src
     Error(_) -> default_code
   }
+  let draft = card.load_draft() |> result.unwrap(card.empty_card())
   #(
     Model(
       source: source,
@@ -221,15 +258,83 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       layers: [],
       layer_focus: None,
       layer_panel: True,
-      // One random seed per page load; never bumped afterward.
-      color_seed: int.random(1_000_000_000),
+      color_seed: color_seed,
+      card_open: False,
+      view_only: False,
+      card_title: draft.title,
+      card_pages: draft.pages,
+      card_index: card.clamp_index(draft.pages, draft.page_index),
+      share_note: "",
     ),
-    // Effects that happen automatically at the start go here.
     effect.batch([
       editor.mount(source, SetCode),
       listen_clock(),
       effect.from(fn(_dispatch) { render.set_keep_clock_running(False) }),
       effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
+    ]),
+  )
+}
+
+/// View-only restore from `#card=…`. Editor stays collapsed; page chrome flips
+/// cover / message sources without writing the visitor's library.
+fn init_shared_card(
+  library: data.Library,
+  shared: Card,
+  color_seed: Int,
+) -> #(Model, Effect(Msg)) {
+  let index = card.clamp_index(shared.pages, shared.page_index)
+  let page = case card.page_at(shared.pages, index) {
+    Ok(p) -> p
+    Error(_) ->
+      CardPage(
+        label: "Cover",
+        source: default_code,
+        layers: [],
+        speed: default_speed,
+        auto_spin: False,
+      )
+  }
+  let layers = card_to_layers(page.layers)
+  let layer_focus = case layers {
+    [first, ..] -> Some(first.id)
+    [] -> None
+  }
+  let drawings = upsert_card_layer_sources(library.drawings, page.layers)
+  #(
+    Model(
+      source: page.source,
+      code_open: False,
+      controls_open: True,
+      output: "",
+      shape_slider: default_shape_slider,
+      rotate_slider: default_rotate_slider,
+      gap_slider: default_gap_slider,
+      zoom: default_zoom,
+      anim_clock: 0,
+      auto_spin: page.auto_spin,
+      speed: page.speed,
+      paused: False,
+      drawings: drawings,
+      selected: library.selected,
+      layers: layers,
+      layer_focus: layer_focus,
+      layer_panel: True,
+      color_seed: color_seed,
+      card_open: True,
+      view_only: True,
+      card_title: shared.title,
+      card_pages: shared.pages,
+      card_index: index,
+      share_note: "",
+    ),
+    effect.batch([
+      editor.mount(page.source, SetCode),
+      listen_clock(),
+      set_speed(page.speed),
+      effect.from(fn(_dispatch) {
+        render.set_keep_clock_running(page.auto_spin)
+      }),
+      effect.from(fn(dispatch) { dispatch(SetCode(page.source)) }),
     ]),
   )
 }
@@ -446,12 +551,16 @@ fn upsert_source(
   name: String,
   source: String,
 ) -> List(#(String, String)) {
-  list.map(drawings, fn(drawing) {
-    case drawing.0 == name {
-      True -> #(name, source)
-      False -> drawing
-    }
-  })
+  case list.any(drawings, fn(drawing) { drawing.0 == name }) {
+    True ->
+      list.map(drawings, fn(drawing) {
+        case drawing.0 == name {
+          True -> #(name, source)
+          False -> drawing
+        }
+      })
+    False -> list.append(drawings, [#(name, source)])
+  }
 }
 
 fn find_source(
@@ -503,10 +612,37 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     )
 
     // After each keystroke, re-evaluate, keep the library entry in sync, and save.
+    // View-only share links skip library writes; card builder also syncs the page.
     SetCode(text) -> {
-      let drawings = upsert_source(model.drawings, model.selected, text)
-      let model = Model(..model, drawings: drawings, anim_clock: 0)
-      save_model_library(model)
+      let model = case model.view_only {
+        True -> Model(..model, source: text, anim_clock: 0)
+        False -> {
+          let drawings = upsert_source(model.drawings, model.selected, text)
+          let pages = case model.card_open && model.card_pages != [] {
+            True ->
+              card.set_page_canvas(
+                model.card_pages,
+                model.card_index,
+                text,
+                layers_to_card(model.layers, drawings),
+                model.speed,
+                model.auto_spin,
+              )
+            False -> model.card_pages
+          }
+          let model =
+            Model(
+              ..model,
+              drawings: drawings,
+              source: text,
+              anim_clock: 0,
+              card_pages: pages,
+            )
+          save_model_library(model)
+          save_card_draft(model)
+          model
+        }
+      }
       apply_drawing_result(model, text, model.shape_slider, fn(paths) {
         effect.batch([push_drawing(paths), reset_clock()])
       })
@@ -575,7 +711,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
 
     SetSpeed(raw) -> {
       let speed = parse_speed(raw) |> result.unwrap(model.speed)
-      let model = Model(..model, speed: speed)
+      let model = Model(..model, speed: speed) |> sync_card_canvas
       case model.paused {
         // Keep the clock frozen while paused; the new rate applies on resume.
         True -> #(model, effect.none())
@@ -591,7 +727,8 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       }
 
     ToggleAutoSpin -> {
-      let model = Model(..model, auto_spin: !model.auto_spin)
+      let model =
+        Model(..model, auto_spin: !model.auto_spin) |> sync_card_canvas
       let #(model, draw_effect) =
         apply_drawing_result(
           model,
@@ -821,6 +958,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
                   layer_focus: Some(id),
                   layer_panel: True,
                 )
+                |> sync_card_canvas
               apply_drawing_result(
                 model,
                 model.source,
@@ -841,7 +979,9 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           }
         other -> other
       }
-      let model = Model(..model, layers: layers, layer_focus: layer_focus)
+      let model =
+        Model(..model, layers: layers, layer_focus: layer_focus)
+        |> sync_card_canvas
       apply_drawing_result(
         model,
         model.source,
@@ -872,6 +1012,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
               ..model,
               layers: replace_layer(model.layers, Layer(..layer, x: x)),
             )
+            |> sync_card_canvas
           apply_drawing_result(
             model,
             model.source,
@@ -894,6 +1035,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
               ..model,
               layers: replace_layer(model.layers, Layer(..layer, y: y)),
             )
+            |> sync_card_canvas
           apply_drawing_result(
             model,
             model.source,
@@ -916,6 +1058,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
               ..model,
               layers: replace_layer(model.layers, Layer(..layer, size: size)),
             )
+            |> sync_card_canvas
           apply_drawing_result(
             model,
             model.source,
@@ -941,6 +1084,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
                 Layer(..layer, rotation: rotation),
               ),
             )
+            |> sync_card_canvas
           apply_drawing_result(
             model,
             model.source,
@@ -953,13 +1097,212 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     SubmitLayers ->
       case model.layers {
         [] -> #(model, effect.none())
-        _ -> #(
-          Model(..model, layer_panel: False, layer_focus: None),
-          effect.none(),
-        )
+        _ -> {
+          let model =
+            Model(..model, layer_panel: False, layer_focus: None)
+            |> sync_card_canvas
+          #(model, effect.none())
+        }
       }
 
     EditLayers -> #(Model(..model, layer_panel: True), effect.none())
+
+    ToggleCard ->
+      case model.view_only {
+        // Keep the page strip visible while viewing a shared card.
+        True -> #(model, effect.none())
+        False -> {
+          let open = !model.card_open
+          let model = Model(..model, card_open: open, share_note: "")
+          case open {
+            True -> save_card_draft(model)
+            False -> Nil
+          }
+          #(model, effect.none())
+        }
+      }
+
+    SetCardTitle(title) -> {
+      let model = Model(..model, card_title: title, share_note: "")
+      save_card_draft(model)
+      #(model, effect.none())
+    }
+
+    SetCardCover -> {
+      let canvas_layers = layers_to_card(model.layers, model.drawings)
+      let pages = case model.card_pages {
+        [] -> [
+          card.page_with_canvas(
+            "Cover",
+            model.source,
+            canvas_layers,
+            model.speed,
+            model.auto_spin,
+          ),
+        ]
+        [CardPage(..), ..rest] -> [
+          card.page_with_canvas(
+            "Cover",
+            model.source,
+            canvas_layers,
+            model.speed,
+            model.auto_spin,
+          ),
+          ..rest
+        ]
+      }
+      let model =
+        Model(..model, card_pages: pages, card_index: 0, share_note: "")
+      save_card_draft(model)
+      open_card_page(model, 0)
+    }
+
+    AddCardMessage -> {
+      let canvas_layers = layers_to_card(model.layers, model.drawings)
+      let pages = case model.card_pages {
+        [] -> [
+          card.page_with_canvas(
+            "Cover",
+            model.source,
+            canvas_layers,
+            model.speed,
+            model.auto_spin,
+          ),
+          CardPage(
+            label: "Message 1",
+            source: model.source,
+            layers: [],
+            speed: model.speed,
+            auto_spin: model.auto_spin,
+          ),
+        ]
+        pages -> {
+          // Persist the open canvas into the current page first.
+          let pages =
+            card.set_page_canvas(
+              pages,
+              model.card_index,
+              model.source,
+              canvas_layers,
+              model.speed,
+              model.auto_spin,
+            )
+          list.append(pages, [
+            CardPage(
+              label: card.next_message_label(pages),
+              source: model.source,
+              layers: [],
+              speed: model.speed,
+              auto_spin: model.auto_spin,
+            ),
+          ])
+        }
+      }
+      let index = list.length(pages) - 1
+      let model =
+        Model(..model, card_pages: pages, card_index: index, share_note: "")
+      save_card_draft(model)
+      open_card_page(model, index)
+    }
+
+    SelectCardPage(index) -> {
+      let model = flush_card_page(model)
+      let index = card.clamp_index(model.card_pages, index)
+      let model = Model(..model, card_index: index, share_note: "")
+      case model.view_only {
+        True -> Nil
+        False -> save_card_draft(model)
+      }
+      open_card_page(model, index)
+    }
+
+    RemoveCardPage(index) -> {
+      case model.view_only {
+        True -> #(model, effect.none())
+        False -> {
+          let model = flush_card_page(model)
+          let pages =
+            list.index_map(model.card_pages, fn(page, i) { #(i, page) })
+            |> list.filter_map(fn(pair) {
+              case pair.0 == index {
+                True -> Error(Nil)
+                False -> Ok(pair.1)
+              }
+            })
+            |> relabel_card_pages
+          let index = card.clamp_index(pages, model.card_index)
+          let model =
+            Model(
+              ..model,
+              card_pages: pages,
+              card_index: index,
+              share_note: "",
+            )
+          save_card_draft(model)
+          case pages {
+            [] -> #(model, effect.none())
+            _ -> open_card_page(model, index)
+          }
+        }
+      }
+    }
+
+    CopyShareLink ->
+      case share_card_from_model(model) {
+        Error(note) -> #(Model(..model, share_note: note), effect.none())
+        Ok(#(model, url)) ->
+          case data.copy_text(url) {
+            True -> #(Model(..model, share_note: "Link copied"), effect.none())
+            False -> #(
+              Model(..model, share_note: "Couldn't copy — select the URL bar"),
+              effect.none(),
+            )
+          }
+      }
+
+    ShareEmail ->
+      case share_card_from_model(model) {
+        Error(note) -> #(Model(..model, share_note: note), effect.none())
+        Ok(#(model, url)) -> {
+          let mail =
+            card.mailto_url(
+              Card(
+                title: model.card_title,
+                pages: model.card_pages,
+                page_index: model.card_index,
+              ),
+              url,
+            )
+          #(
+            Model(..model, share_note: "Opening email…"),
+            effect.from(fn(_dispatch) { data.open_url(mail) }),
+          )
+        }
+      }
+
+    ShareSms ->
+      case share_card_from_model(model) {
+        Error(note) -> #(Model(..model, share_note: note), effect.none())
+        Ok(#(model, url)) -> #(
+          Model(..model, share_note: "Opening messages…"),
+          effect.from(fn(_dispatch) { data.open_url(card.sms_url(url)) }),
+        )
+      }
+
+    EditSharedCard -> {
+      let model =
+        Model(
+          ..model,
+          view_only: False,
+          code_open: True,
+          card_open: True,
+          layer_panel: True,
+          share_note: "Editing shared card",
+        )
+      save_card_draft(model)
+      data.set_hash("")
+      #(model, effect.none())
+    }
 
     ConfirmNewDrawing(name) ->
       case name {
@@ -1023,6 +1366,181 @@ fn set_zoom(zoom: Float) -> Effect(Msg) {
 
 fn listen_clock() -> Effect(Msg) {
   effect.from(fn(dispatch) { render.on_clock(fn(t) { dispatch(ClockTick(t)) }) })
+}
+
+fn save_card_draft(model: Model) -> Nil {
+  card.save_draft(Card(
+    title: model.card_title,
+    pages: model.card_pages,
+    page_index: model.card_index,
+  ))
+}
+
+fn layers_to_card(
+  layers: List(Layer),
+  drawings: List(#(String, String)),
+) -> List(CardLayer) {
+  list.map(layers, fn(layer) {
+    let source = find_source(drawings, layer.name) |> result.unwrap("")
+    CardLayer(
+      id: layer.id,
+      name: layer.name,
+      source: source,
+      x: layer.x,
+      y: layer.y,
+      size: layer.size,
+      rotation: layer.rotation,
+    )
+  })
+}
+
+fn card_to_layers(layers: List(CardLayer)) -> List(Layer) {
+  list.map(layers, fn(layer) {
+    Layer(
+      id: layer.id,
+      name: layer.name,
+      x: layer.x,
+      y: layer.y,
+      size: layer.size,
+      rotation: layer.rotation,
+    )
+  })
+}
+
+/// Ensure each card-layer name/source is present in the library list.
+fn upsert_card_layer_sources(
+  drawings: List(#(String, String)),
+  layers: List(CardLayer),
+) -> List(#(String, String)) {
+  list.fold(layers, drawings, fn(acc, layer) {
+    case layer.source {
+      "" -> acc
+      source -> upsert_source(acc, layer.name, source)
+    }
+  })
+}
+
+/// Write the open editor + imports + speed + spin into the active card page.
+fn flush_card_page(model: Model) -> Model {
+  case model.card_pages {
+    [] -> model
+    _ ->
+      Model(
+        ..model,
+        card_pages: card.set_page_canvas(
+          model.card_pages,
+          model.card_index,
+          model.source,
+          layers_to_card(model.layers, model.drawings),
+          model.speed,
+          model.auto_spin,
+        ),
+      )
+  }
+}
+
+/// Keep the active card page in sync while editing; persist the draft.
+fn sync_card_canvas(model: Model) -> Model {
+  case model.card_open && model.card_pages != [] {
+    True -> {
+      let model = flush_card_page(model)
+      save_card_draft(model)
+      model
+    }
+    False -> model
+  }
+}
+
+/// Restore page source + layers + speed + spin, then remount editor and replay.
+fn open_card_page(model: Model, index: Int) -> #(Model, Effect(Msg)) {
+  case card.page_at(model.card_pages, index) {
+    Error(_) -> #(model, effect.none())
+    Ok(page) -> {
+      let layers = card_to_layers(page.layers)
+      let layer_focus = case layers {
+        [first, ..] -> Some(first.id)
+        [] -> None
+      }
+      // Snapshotted import sources make Message pages work even if the local
+      // library is missing that built-in name (e.g. hypnosis).
+      let drawings = upsert_card_layer_sources(model.drawings, page.layers)
+      let model =
+        Model(
+          ..model,
+          drawings: drawings,
+          source: page.source,
+          speed: page.speed,
+          auto_spin: page.auto_spin,
+          card_index: index,
+          layers: layers,
+          layer_focus: layer_focus,
+          // Keep "Add drawing…" visible after Cover / Message flips.
+          layer_panel: True,
+          anim_clock: 0,
+        )
+      let #(model, draw_effect) =
+        apply_drawing_result(
+          model,
+          page.source,
+          model.shape_slider,
+          fn(paths) { effect.batch([push_drawing(paths), reset_clock()]) },
+        )
+      // Respect pause: keep the clock frozen, but store the page's rate.
+      let speed_effect = case model.paused {
+        True -> effect.none()
+        False -> set_speed(page.speed)
+      }
+      #(
+        model,
+        effect.batch([
+          editor.mount(page.source, SetCode),
+          draw_effect,
+          speed_effect,
+          effect.from(fn(_dispatch) {
+            render.set_keep_clock_running(page.auto_spin)
+          }),
+        ]),
+      )
+    }
+  }
+}
+
+/// Snapshot pages for sharing; requires at least a Cover.
+fn share_card_from_model(model: Model) -> Result(#(Model, String), String) {
+  let model = flush_card_page(model)
+  case model.card_pages {
+    [] -> Error("Add a Cover page before sharing")
+    pages ->
+      case
+        card.share_url(Card(
+          title: model.card_title,
+          pages: pages,
+          page_index: 0,
+        ))
+      {
+        Error(note) -> Error(note)
+        Ok(url) -> {
+          save_card_draft(model)
+          Ok(#(model, url))
+        }
+      }
+  }
+}
+
+fn relabel_card_pages(pages: List(CardPage)) -> List(CardPage) {
+  list.index_map(pages, fn(page, i) {
+    let label = case i {
+      0 -> "Cover"
+      n -> "Message " <> int.to_string(n)
+    }
+    CardPage(
+      label: label,
+      source: page.source,
+      layers: page.layers,
+      speed: page.speed,
+      auto_spin: page.auto_spin,
+    )
+  })
 }
 
 /// Timeline length for GIF capture: drawing endClock, at least a short window.
@@ -1121,6 +1639,10 @@ pub fn view(model: Model) -> Element(Msg) {
     True -> "app"
     False -> "app code-hidden"
   }
+  let app_class = case model.view_only {
+    True -> app_class <> " view-only"
+    False -> app_class
+  }
   // The code column still exists even when hidden (CSS collapses it) so the
   // mounted CodeMirror editor keeps its state across show/hide.
   html.div([attr.class(app_class)], [
@@ -1135,6 +1657,7 @@ fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
     view_reveal_code(model),
     view_zoom_controls(model),
+    view_card_panel(model),
     view_controls(model),
     view_reveal_controls(model),
     html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
@@ -1185,33 +1708,276 @@ fn view_zoom_controls(model: Model) -> Element(Msg) {
         ]),
       ],
     ),
-    html.div([attr.class("export-controls")], [
-      html.button(
-        [
-          attr.class("icon-btn export-btn"),
-          attr.attribute("title", "Download the current canvas frame as a PNG"),
-          attr.attribute("data-test-id", "export-png"),
-          event.on_click(ExportPng),
-        ],
-        [html.text("PNG")],
-      ),
-      html.button(
-        [
-          attr.class("icon-btn export-btn"),
-          attr.attribute("title", gif_title),
-          attr.attribute("data-test-id", "export-gif"),
-          event.on_click(ExportGif),
-        ],
-        [html.text("GIF")],
-      ),
-    ]),
-    view_layer_controls(model),
+    case model.view_only {
+      True -> element.none()
+      False ->
+        html.div([attr.class("export-controls")], [
+          html.button(
+            [
+              attr.class("icon-btn export-btn"),
+              attr.attribute(
+                "title",
+                "Download the current canvas frame as a PNG",
+              ),
+              attr.attribute("data-test-id", "export-png"),
+              event.on_click(ExportPng),
+            ],
+            [html.text("PNG")],
+          ),
+          html.button(
+            [
+              attr.class("icon-btn export-btn"),
+              attr.attribute("title", gif_title),
+              attr.attribute("data-test-id", "export-gif"),
+              event.on_click(ExportGif),
+            ],
+            [html.text("GIF")],
+          ),
+          html.button(
+            [
+              attr.class(case model.card_open {
+                True -> "icon-btn export-btn card-btn card-btn-active"
+                False -> "icon-btn export-btn card-btn"
+              }),
+              attr.attribute(
+                "title",
+                "Greeting card: cover + message pages, then copy a share link",
+              ),
+              attr.attribute("data-test-id", "card-toggle"),
+              event.on_click(ToggleCard),
+            ],
+            [html.text("Card")],
+          ),
+        ])
+    },
+    case model.view_only {
+      True -> element.none()
+      False -> view_layer_controls(model)
+    },
   ])
+}
+
+/// Cover / message page strip, compose flip, and share actions.
+fn view_card_panel(model: Model) -> Element(Msg) {
+  case model.card_open {
+    False -> element.none()
+    True -> {
+      let title_block = case model.view_only {
+        True ->
+          html.div([attr.class("card-view-banner")], [
+            html.span([attr.class("card-view-label")], [
+              html.text(case string.trim(model.card_title) {
+                "" -> "Greeting card"
+                title -> title
+              }),
+            ]),
+          ])
+        False ->
+          html.div([attr.class("card-title-row")], [
+            html.label([attr.class("card-title-label")], [
+              html.span([], [html.text("Card title")]),
+              html.input([
+                attr.type_("text"),
+                attr.class("card-title-input"),
+                attr.attribute("data-test-id", "card-title"),
+                attr.attribute("placeholder", "Happy birthday…"),
+                attr.value(model.card_title),
+                event.on_input(SetCardTitle),
+              ]),
+            ]),
+          ])
+      }
+      let page_chips =
+        list.index_map(model.card_pages, fn(page, i) {
+          let focused = i == model.card_index
+          let chip_class = case focused {
+            True -> "card-page-chip card-page-chip-focused"
+            False -> "card-page-chip"
+          }
+          html.div([attr.class("card-page-row")], [
+            html.button(
+              [
+                attr.class(chip_class),
+                attr.attribute("data-test-id", "card-page-" <> int.to_string(i)),
+                attr.attribute("title", "Show " <> page.label),
+                event.on_click(SelectCardPage(i)),
+              ],
+              [html.text(page.label)],
+            ),
+            case model.view_only {
+              True -> element.none()
+              False ->
+                html.button(
+                  [
+                    attr.class("card-page-remove"),
+                    attr.attribute(
+                      "data-test-id",
+                      "card-page-remove-" <> int.to_string(i),
+                    ),
+                    attr.attribute("title", "Remove " <> page.label),
+                    event.on_click(RemoveCardPage(i)),
+                  ],
+                  [html.text("×")],
+                )
+            },
+          ])
+        })
+      let builder_actions = case model.view_only {
+        True -> element.none()
+        False ->
+          html.div([attr.class("card-builder-actions")], [
+            html.button(
+              [
+                attr.class("icon-btn"),
+                attr.attribute("data-test-id", "card-set-cover"),
+                attr.attribute(
+                  "title",
+                  "Use the current drawing as the Cover page",
+                ),
+                event.on_click(SetCardCover),
+              ],
+              [html.text("Set Cover")],
+            ),
+            html.button(
+              [
+                attr.class("icon-btn"),
+                attr.attribute("data-test-id", "card-add-message"),
+                attr.attribute(
+                  "title",
+                  "Append the current drawing as a Message page",
+                ),
+                event.on_click(AddCardMessage),
+              ],
+              [html.text("+ Message")],
+            ),
+          ])
+      }
+      let nav = case model.card_pages {
+        [] | [_] -> element.none()
+        _ -> {
+          let prev = model.card_index - 1
+          let next = model.card_index + 1
+          let can_prev = prev >= 0
+          let can_next = next < list.length(model.card_pages)
+          html.div([attr.class("card-nav")], [
+            html.button(
+              [
+                attr.class("icon-btn"),
+                attr.attribute("data-test-id", "card-prev"),
+                attr.attribute("title", "Previous page"),
+                attr.disabled(!can_prev),
+                event.on_click(SelectCardPage(prev)),
+              ],
+              [html.text("‹ Prev")],
+            ),
+            html.span([attr.class("card-nav-readout")], [
+              html.text(
+                int.to_string(model.card_index + 1)
+                <> " / "
+                <> int.to_string(list.length(model.card_pages)),
+              ),
+            ]),
+            html.button(
+              [
+                attr.class("icon-btn"),
+                attr.attribute("data-test-id", "card-next"),
+                attr.attribute("title", "Next page"),
+                attr.disabled(!can_next),
+                event.on_click(SelectCardPage(next)),
+              ],
+              [html.text("Next ›")],
+            ),
+          ])
+        }
+      }
+      let share_row = case model.view_only {
+        True -> element.none()
+        False ->
+          html.div([attr.class("card-share")], [
+            html.button(
+              [
+                attr.class("icon-btn"),
+                attr.attribute("data-test-id", "card-copy-link"),
+                attr.attribute(
+                  "title",
+                  "Copy a link that opens this card in view-only mode",
+                ),
+                event.on_click(CopyShareLink),
+              ],
+              [html.text("Copy link")],
+            ),
+            html.button(
+              [
+                attr.class("icon-btn"),
+                attr.attribute("data-test-id", "card-email"),
+                attr.attribute(
+                  "title",
+                  "Open a mailto: draft with the share link",
+                ),
+                event.on_click(ShareEmail),
+              ],
+              [html.text("Email")],
+            ),
+            html.button(
+              [
+                attr.class("icon-btn"),
+                attr.attribute("data-test-id", "card-sms"),
+                attr.attribute(
+                  "title",
+                  "Open an SMS draft with the share link",
+                ),
+                event.on_click(ShareSms),
+              ],
+              [html.text("SMS")],
+            ),
+          ])
+      }
+      let note = case model.view_only, model.share_note {
+        True, _ -> element.none()
+        False, "" -> element.none()
+        False, text ->
+          html.p(
+            [
+              attr.class("card-share-note"),
+              attr.attribute("data-test-id", "card-share-note"),
+            ],
+            [html.text(text)],
+          )
+      }
+      let panel_header = case model.view_only {
+        True -> element.none()
+        False ->
+          html.div([attr.class("card-panel-header")], [
+            html.span([attr.class("card-panel-title")], [
+              html.text("greeting card"),
+            ]),
+          ])
+      }
+      html.div(
+        [
+          attr.class(case model.view_only {
+            True -> "card-panel card-panel-view-only"
+            False -> "card-panel"
+          }),
+          attr.attribute("data-test-id", "card-panel"),
+        ],
+        [
+          panel_header,
+          title_block,
+          builder_actions,
+          html.div([attr.class("card-pages")], page_chips),
+          nav,
+          share_row,
+          note,
+        ],
+      )
+    }
+  }
 }
 
 /// Pick another library drawing to live-import under the current canvas.
 /// Click a chip to focus it; pose sliders adjust only that import.
-/// Submit hides the adjustment UI; imports stay drawn.
+/// Submit hides the adjustment UI; imports stay drawn. Edit imports opens it again.
 fn view_layer_controls(model: Model) -> Element(Msg) {
   case model.layer_panel {
     False ->
@@ -1447,6 +2213,41 @@ fn view_controls(model: Model) -> Element(Msg) {
 }
 
 fn view_controls_open(model: Model) -> Element(Msg) {
+  case model.view_only {
+    True -> view_controls_view_only(model)
+    False -> view_controls_full(model)
+  }
+}
+
+/// Shared-card recipients: Pause / Restart only.
+fn view_controls_view_only(model: Model) -> Element(Msg) {
+  let #(pause_label, pause_title) = case model.paused {
+    True -> #("Play", "Resume animation")
+    False -> #("Pause", "Pause animation")
+  }
+  html.div([attr.class("controls controls-view-only")], [
+    html.div([attr.class("control-row")], [
+      html.button(
+        [
+          attr.class("icon-btn"),
+          attr.attribute("title", pause_title),
+          event.on_click(TogglePause),
+        ],
+        [html.text(pause_label)],
+      ),
+      html.button(
+        [
+          attr.class("icon-btn"),
+          attr.attribute("title", "Restart animation from the start"),
+          event.on_click(RestartAnimation),
+        ],
+        [html.text("Restart")],
+      ),
+    ]),
+  ])
+}
+
+fn view_controls_full(model: Model) -> Element(Msg) {
   let #(pause_label, pause_title) = case model.paused {
     True -> #("Play", "Resume animation")
     False -> #("Pause", "Pause animation")

@@ -24,8 +24,37 @@ pub fn storage_set(key: String, value: String) -> Nil
 @external(javascript, "./data_ffi.mjs", "promptDrawingName")
 pub fn prompt_drawing_name() -> String
 
+// ── URL / clipboard (shareable greeting cards) ───────────────────────────────
+
+@external(javascript, "./data_ffi.mjs", "locationHref")
+pub fn location_href() -> String
+
+@external(javascript, "./data_ffi.mjs", "locationBase")
+pub fn location_base() -> String
+
+@external(javascript, "./data_ffi.mjs", "getHash")
+pub fn get_hash() -> String
+
+@external(javascript, "./data_ffi.mjs", "setHash")
+pub fn set_hash(hash: String) -> Nil
+
+@external(javascript, "./data_ffi.mjs", "uriEncode")
+pub fn uri_encode(text: String) -> String
+
+@external(javascript, "./data_ffi.mjs", "uriDecode")
+pub fn uri_decode(text: String) -> String
+
+@external(javascript, "./data_ffi.mjs", "copyText")
+pub fn copy_text(text: String) -> Bool
+
+@external(javascript, "./data_ffi.mjs", "openUrl")
+pub fn open_url(url: String) -> Nil
+
 /// Single localStorage key for the whole library (drawings + which one is open).
 pub const library_key = "animator-library"
+
+/// Draft greeting card (title + pages) while editing.
+pub const card_key = "animator-card"
 
 /// Saved library: which drawing is open, and every named source as plain text.
 pub type Library {
@@ -56,10 +85,12 @@ fn default_library() -> Library {
 }
 
 /// Ensure there is at least one drawing and that `selected` names one of them.
+/// Also merge any built-ins from `examples.all` that are missing from a stale
+/// localStorage library, so every example stays importable (e.g. hypnosis).
 fn normalize(library: Library) -> Library {
   let drawings = case library.drawings {
     [] -> examples.all
-    drawings -> drawings
+    drawings -> merge_missing_examples(drawings)
   }
   let selected = case
     list.find(drawings, fn(drawing) { drawing.0 == library.selected })
@@ -72,6 +103,19 @@ fn normalize(library: Library) -> Library {
       }
   }
   Library(selected: selected, drawings: drawings)
+}
+
+/// Append example drawings whose names are not already in `drawings`.
+/// Keeps the user's saved source when a name already exists.
+fn merge_missing_examples(
+  drawings: List(#(String, String)),
+) -> List(#(String, String)) {
+  list.fold(examples.all, drawings, fn(acc, example) {
+    case list.find(acc, fn(drawing) { drawing.0 == example.0 }) {
+      Ok(_) -> acc
+      Error(_) -> list.append(acc, [example])
+    }
+  })
 }
 
 fn encode_library(library: Library) -> String {

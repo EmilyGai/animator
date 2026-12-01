@@ -26,3 +26,100 @@ export function promptDrawingName() {
   const name = window.prompt("Name for the new drawing:");
   return name === null ? "" : name;
 }
+
+// ── Shareable greeting-card helpers (URL hash + clipboard) ───────────────────
+
+export function locationHref() {
+  try {
+    return String(globalThis.location?.href ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/** Origin + path + search, with no hash — base for share links. */
+export function locationBase() {
+  try {
+    const loc = globalThis.location;
+    if (!loc) return "";
+    return `${loc.origin}${loc.pathname}${loc.search}`;
+  } catch {
+    return "";
+  }
+}
+
+/** Raw location.hash including a leading "#", or "". */
+export function getHash() {
+  try {
+    return String(globalThis.location?.hash ?? "");
+  } catch {
+    return "";
+  }
+}
+
+export function setHash(hash) {
+  try {
+    const next = String(hash ?? "");
+    if (globalThis.history?.replaceState) {
+      const url = `${locationBase()}${next}`;
+      globalThis.history.replaceState(null, "", url);
+    } else if (globalThis.location) {
+      globalThis.location.hash = next.startsWith("#") ? next.slice(1) : next;
+    }
+  } catch (error) {
+    console.error(`Couldn't set URL hash: ${error.message}`);
+  }
+}
+
+export function uriEncode(text) {
+  try {
+    return encodeURIComponent(String(text ?? ""));
+  } catch {
+    return "";
+  }
+}
+
+export function uriDecode(text) {
+  try {
+    return decodeURIComponent(String(text ?? ""));
+  } catch {
+    return "";
+  }
+}
+
+/** Copy text to the clipboard. Returns true on success. */
+export function copyText(text) {
+  try {
+    const value = String(text ?? "");
+    if (globalThis.navigator?.clipboard?.writeText) {
+      // Fire-and-forget; Gleam treats this as sync Bool for UI feedback.
+      globalThis.navigator.clipboard.writeText(value);
+      return true;
+    }
+    const area = globalThis.document?.createElement?.("textarea");
+    if (!area || !globalThis.document?.body) return false;
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    globalThis.document.body.appendChild(area);
+    area.select();
+    const ok = globalThis.document.execCommand("copy");
+    globalThis.document.body.removeChild(area);
+    return !!ok;
+  } catch (error) {
+    console.error(`Couldn't copy: ${error.message}`);
+    return false;
+  }
+}
+
+/** Open a URL (mailto:, sms:, https:…) in a new tab/window when possible. */
+export function openUrl(url) {
+  try {
+    const href = String(url ?? "");
+    if (!href) return;
+    globalThis.open?.(href, "_blank", "noopener,noreferrer");
+  } catch (error) {
+    console.error(`Couldn't open URL: ${error.message}`);
+  }
+}

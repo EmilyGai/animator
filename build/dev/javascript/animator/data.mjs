@@ -6,6 +6,14 @@ import {
   storageGet as storage_get,
   storageSet as storage_set,
   promptDrawingName as prompt_drawing_name,
+  locationHref as location_href,
+  locationBase as location_base,
+  getHash as get_hash,
+  setHash as set_hash,
+  uriEncode as uri_encode,
+  uriDecode as uri_decode,
+  copyText as copy_text,
+  openUrl as open_url,
 } from "./data_ffi.mjs";
 import * as $examples from "./examples.mjs";
 import {
@@ -16,7 +24,19 @@ import {
   CustomType as $CustomType,
 } from "./gleam.mjs";
 
-export { prompt_drawing_name, storage_get, storage_set };
+export {
+  copy_text,
+  get_hash,
+  location_base,
+  location_href,
+  open_url,
+  prompt_drawing_name,
+  set_hash,
+  storage_get,
+  storage_set,
+  uri_decode,
+  uri_encode,
+};
 
 export class Library extends $CustomType {
   constructor(selected, drawings) {
@@ -39,7 +59,38 @@ export const Library$Library$1 = (value) => value.drawings;
 export const library_key = "animator-library";
 
 /**
+ * Draft greeting card (title + pages) while editing.
+ */
+export const card_key = "animator-card";
+
+/**
+ * Append example drawings whose names are not already in `drawings`.
+ * Keeps the user's saved source when a name already exists.
+ * 
+ * @ignore
+ */
+function merge_missing_examples(drawings) {
+  return $list.fold(
+    $examples.all,
+    drawings,
+    (acc, example) => {
+      let $ = $list.find(
+        acc,
+        (drawing) => { return drawing[0] === example[0]; },
+      );
+      if ($ instanceof Ok) {
+        return acc;
+      } else {
+        return $list.append(acc, listPrepend(example, $List$Empty$const));
+      }
+    },
+  );
+}
+
+/**
  * Ensure there is at least one drawing and that `selected` names one of them.
+ * Also merge any built-ins from `examples.all` that are missing from a stale
+ * localStorage library, so every example stays importable (e.g. hypnosis).
  * 
  * @ignore
  */
@@ -49,7 +100,8 @@ function normalize(library) {
   if ($ instanceof $Empty) {
     _block = $examples.all;
   } else {
-    _block = $;
+    let drawings = $;
+    _block = merge_missing_examples(drawings);
   }
   let drawings = _block;
   let _block$1;
