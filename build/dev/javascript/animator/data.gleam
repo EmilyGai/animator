@@ -134,6 +134,29 @@ fn merge_missing_examples(
   })
 }
 
+/// Put every built-in name back to the stock `examples.all` source.
+/// Custom drawings (names not in the built-in list) are left alone.
+pub fn reset_builtin_drawings(
+  drawings: List(#(String, String)),
+) -> List(#(String, String)) {
+  let restored =
+    list.map(drawings, fn(drawing) {
+      case list.find(examples.all, fn(ex) { ex.0 == drawing.0 }) {
+        Ok(#(name, source)) -> #(name, source)
+        Error(_) -> drawing
+      }
+    })
+  merge_missing_examples(restored)
+}
+
+/// Stock source for a built-in drawing name, if it is one of `examples.all`.
+pub fn builtin_source(name: String) -> Result(String, Nil) {
+  case list.find(examples.all, fn(ex) { ex.0 == name }) {
+    Ok(#(_, source)) -> Ok(source)
+    Error(_) -> Error(Nil)
+  }
+}
+
 fn encode_library(library: Library) -> String {
   json.object([
     #("selected", json.string(library.selected)),

@@ -20,6 +20,7 @@ import {
 import * as $examples from "./examples.mjs";
 import {
   Ok,
+  Error,
   Empty as $Empty,
   List$Empty$const as $List$Empty$const,
   prepend as listPrepend,
@@ -215,4 +216,41 @@ function encode_library(library) {
  */
 export function save_library(library) {
   return storage_set(library_key, encode_library(library));
+}
+
+/**
+ * Put every built-in name back to the stock `examples.all` source.
+ * Custom drawings (names not in the built-in list) are left alone.
+ */
+export function reset_builtin_drawings(drawings) {
+  let restored = $list.map(
+    drawings,
+    (drawing) => {
+      let $ = $list.find(
+        $examples.all,
+        (ex) => { return ex[0] === drawing[0]; },
+      );
+      if ($ instanceof Ok) {
+        let name = $[0][0];
+        let source = $[0][1];
+        return [name, source];
+      } else {
+        return drawing;
+      }
+    },
+  );
+  return merge_missing_examples(restored);
+}
+
+/**
+ * Stock source for a built-in drawing name, if it is one of `examples.all`.
+ */
+export function builtin_source(name) {
+  let $ = $list.find($examples.all, (ex) => { return ex[0] === name; });
+  if ($ instanceof Ok) {
+    let source = $[0][1];
+    return new Ok(source);
+  } else {
+    return new Error(undefined);
+  }
 }

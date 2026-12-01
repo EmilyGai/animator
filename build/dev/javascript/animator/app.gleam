@@ -35,7 +35,7 @@ pub const public_url = "https://emilygai.github.io/animator/"
 pub const include_app_in_gallery = False
 
 /// A link to your video from Problem 14, which anyone with the link can watch.
-pub const video_url = ""
+pub const video_url = "https://drive.google.com/file/d/1ElQqowyyzYbwNx4S68vPR9i5-eZs6wuB/view?usp=sharing"
 
 /// Set to True if you would like your video included in the course gallery.
 pub const include_video_in_gallery = False
@@ -647,12 +647,16 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     )
 
     // After each keystroke, re-evaluate, keep the library entry in sync, and save.
-    // View-only share links skip library writes; card builder also syncs the page.
+    // View-only and the card builder skip library writes so page canvases do not
+    // overwrite built-ins like fan / capy_birthday.
     SetCode(text) -> {
       let model = case model.view_only {
         True -> Model(..model, source: text, anim_clock: 0)
         False -> {
-          let drawings = upsert_source(model.drawings, model.selected, text)
+          let drawings = case model.card_open {
+            True -> model.drawings
+            False -> upsert_source(model.drawings, model.selected, text)
+          }
           let pages = case model.card_open && model.card_pages != [] {
             True ->
               card.set_page_canvas(
@@ -673,8 +677,10 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
               anim_clock: 0,
               card_pages: pages,
             )
-          save_model_library(model)
-          save_card_draft(model)
+          case model.card_open {
+            True -> save_card_draft(model)
+            False -> save_model_library(model)
+          }
           model
         }
       }
@@ -855,14 +861,20 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         )
         n if n == model.selected -> #(model, effect.none())
         n -> {
-          // Persist the outgoing edit before switching so round-trips keep it.
-          let drawings =
-            upsert_source(model.drawings, model.selected, model.source)
+          // Persist the outgoing edit before switching — but not while the card
+          // builder owns the canvas (that source belongs to the card page).
+          let drawings = case model.card_open {
+            True -> model.drawings
+            False -> upsert_source(model.drawings, model.selected, model.source)
+          }
           case find_source(drawings, n) {
             Ok(source) -> open_drawing(model, drawings, n, source)
             Error(_) -> {
               let model = Model(..model, drawings: drawings)
-              save_model_library(model)
+              case model.card_open {
+                True -> Nil
+                False -> save_model_library(model)
+              }
               #(model, effect.none())
             }
           }
@@ -1148,12 +1160,41 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         True -> #(model, effect.none())
         False -> {
           let open = !model.card_open
-          let model = Model(..model, card_open: open, share_note: "")
           case open {
-            True -> save_card_draft(model)
-            False -> Nil
+            // Starting / reopening the card builder: restore stock built-ins so
+            // a previous card's page code is not still sitting in fan, etc.
+            True -> {
+              let drawings = data.reset_builtin_drawings(model.drawings)
+              let model =
+                Model(
+                  ..model,
+                  card_open: True,
+                  drawings: drawings,
+                  share_note: "",
+                )
+              save_model_library(model)
+              save_card_draft(model)
+              case model.card_pages {
+                // Fresh card: also put the open editor back on the stock builtin.
+                [] ->
+                  case data.builtin_source(model.selected) {
+                    Ok(source) -> #(
+                      Model(..model, source: source, layers: [], layer_focus: None),
+                      effect.batch([
+                        editor.mount(source, SetCode),
+                        effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
+                      ]),
+                    )
+                    Error(_) -> #(model, effect.none())
+                  }
+                _ -> #(model, effect.none())
+              }
+            }
+            False -> #(
+              Model(..model, card_open: False, share_note: ""),
+              effect.none(),
+            )
           }
-          #(model, effect.none())
         }
       }
 
@@ -1369,14 +1410,20 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           case find_source(model.drawings, n) {
             // Name already taken: open that drawing instead of duplicating.
             Ok(source) -> {
-              let drawings =
-                upsert_source(model.drawings, model.selected, model.source)
+              let drawings = case model.card_open {
+                True -> model.drawings
+                False ->
+                  upsert_source(model.drawings, model.selected, model.source)
+              }
               open_drawing(model, drawings, n, source)
             }
             Error(_) -> {
-              let drawings =
-                upsert_source(model.drawings, model.selected, model.source)
-                |> list.append([#(n, default_code)])
+              let base = case model.card_open {
+                True -> model.drawings
+                False ->
+                  upsert_source(model.drawings, model.selected, model.source)
+              }
+              let drawings = list.append(base, [#(n, default_code)])
               open_drawing(model, drawings, n, default_code)
             }
           }

@@ -1,3 +1,4 @@
+Purpose: 
 a personalized greetings card that you can send digitally, can have a cover page and messages page(s)
 After, you can combine the pages into one greetings card and send it to an email, phone number
 - can generate a link for person to view the drawing
@@ -28,9 +29,8 @@ the shape's filling and outline should rotate at the same time as the shape.
 add a rotate slider in the slider menu. the slider only rotates wrapped shapes and rotates all shapes/lines that have the rotate variable
   if users want to rotate individual shapes, they need to change the rotate attribute in the code
 
-! 6a. create an animation where it rotates the shapes and continues drawing on the canvas until the user clicks pause. 
-then a cool drawing can be created.
-
+6a. be able to auto-spin the drawings when the spin button is pressed in the control tab. 
+the spin will keep going until the drawing is paused or the spin button is toggled.  
 
 7. can change the gap between the lines being drawn. only changes when the drawing code changes the value.
 gap slider will only change the lines that have the gap variable, set gap value will not move with slider
@@ -42,18 +42,20 @@ place at the top right corner of the page, make sure it doesn't block the view o
 reset restores zoom. restart does not restore zoom. 
 All paths during zoom should transform the whole shape/line/text including outlines/fill. background doesn't zoom
 
-!!
-8. can export as a PNG or GIF with a save PNG/GIF button on top right under zoom in/out
+9. can export as a PNG or GIF with a save PNG/GIF button on top right under zoom in/out. 
+The GIF has to be viewable using quick look.
 
 10. add an existing drawing to your new drawing. you can change features including x,y position, size, and rotation
+include this feature under the png,gif buttons. the existing drawing should import the same way as you changed it in the curent local environment.
+If you have a spinning drawing in the imports section, once the user clicks spin on the current canvas, that item will spin
 
-!!
-9. you can add your own drawing and it will animate it onto the canvas. 
-in the drawing toolbar, include 
+11. the built in list and canvas (due to zooming in/out) is able to scroll up and down
 
-10. the built in list and canvas (due to zooming in/out) is able to scroll
+12. add a function to create a greeting that can have multiple pages (cover/messages). The card button can be toggled off and on.
+When the button is on, create an interative popup where you can change card title, add messages, and create a link to send to the receiver. 
+When you create a different greeting card/different titled or generated link, you can access both at the same time. 
+The link will be static size for however many drawings or messages you add. 
 
-
-
-#automated coding
-You can also have an option for users to select the color they want from a popup color palette which automatically changes the code
+12a. the generated greeting card after the link is searched will only include the control buttons of restart and pause and 
+the zooming, png and gif on the top right.
+Everything else that is at the top right like adding card, adding drawing, adjusting speed, gap, reset are gone.

@@ -612,7 +612,7 @@ export const include_app_in_gallery = false;
 /**
  * A link to your video from Problem 14, which anyone with the link can watch.
  */
-export const video_url = "";
+export const video_url = "https://drive.google.com/file/d/1ElQqowyyzYbwNx4S68vPR9i5-eZs6wuB/view?usp=sharing";
 
 /**
  * Set to True if you would like your video included in the course gallery.
@@ -1813,11 +1813,18 @@ export function update(model, msg) {
         model.share_note,
       );
     } else {
-      let drawings = upsert_source(model.drawings, model.selected, text);
       let _block$1;
-      let $1 = model.card_open && (!(model.card_pages instanceof $Empty));
+      let $1 = model.card_open;
       if ($1) {
-        _block$1 = $card.set_page_canvas(
+        _block$1 = model.drawings;
+      } else {
+        _block$1 = upsert_source(model.drawings, model.selected, text);
+      }
+      let drawings = _block$1;
+      let _block$2;
+      let $2 = model.card_open && (!(model.card_pages instanceof $Empty));
+      if ($2) {
+        _block$2 = $card.set_page_canvas(
           model.card_pages,
           model.card_index,
           text,
@@ -1826,9 +1833,9 @@ export function update(model, msg) {
           model.auto_spin,
         );
       } else {
-        _block$1 = model.card_pages;
+        _block$2 = model.card_pages;
       }
-      let pages = _block$1;
+      let pages = _block$2;
       let model$1 = new Model(
         text,
         model.code_open,
@@ -1855,8 +1862,12 @@ export function update(model, msg) {
         model.card_index,
         model.share_note,
       );
-      save_model_library(model$1);
-      save_card_draft(model$1);
+      let $3 = model$1.card_open;
+      if ($3) {
+        save_card_draft(model$1);
+      } else {
+        save_model_library(model$1);
+      }
       _block = model$1;
     }
     let model$1 = _block;
@@ -2345,14 +2356,17 @@ export function update(model, msg) {
         return [model, $effect.none()];
       } else {
         let n$1 = name;
-        let drawings = upsert_source(
-          model.drawings,
-          model.selected,
-          model.source,
-        );
-        let $ = find_source(drawings, n$1);
-        if ($ instanceof Ok) {
-          let source = $[0];
+        let _block;
+        let $ = model.card_open;
+        if ($) {
+          _block = model.drawings;
+        } else {
+          _block = upsert_source(model.drawings, model.selected, model.source);
+        }
+        let drawings = _block;
+        let $1 = find_source(drawings, n$1);
+        if ($1 instanceof Ok) {
+          let source = $1[0];
           return open_drawing(model, drawings, n$1, source);
         } else {
           let model$1 = new Model(
@@ -2381,7 +2395,12 @@ export function update(model, msg) {
             model.card_index,
             model.share_note,
           );
-          save_model_library(model$1);
+          let $2 = model$1.card_open;
+          if ($2) {
+            undefined;
+          } else {
+            save_model_library(model$1);
+          }
           return [model$1, $effect.none()];
         }
       }
@@ -2395,20 +2414,28 @@ export function update(model, msg) {
       let $ = find_source(model.drawings, n);
       if ($ instanceof Ok) {
         let source = $[0];
-        let drawings = upsert_source(
-          model.drawings,
-          model.selected,
-          model.source,
-        );
+        let _block;
+        let $1 = model.card_open;
+        if ($1) {
+          _block = model.drawings;
+        } else {
+          _block = upsert_source(model.drawings, model.selected, model.source);
+        }
+        let drawings = _block;
         return open_drawing(model, drawings, n, source);
       } else {
         let _block;
-        let _pipe = upsert_source(model.drawings, model.selected, model.source);
-        _block = $list.append(
-          _pipe,
+        let $1 = model.card_open;
+        if ($1) {
+          _block = model.drawings;
+        } else {
+          _block = upsert_source(model.drawings, model.selected, model.source);
+        }
+        let base = _block;
+        let drawings = $list.append(
+          base,
           listPrepend([n, default_code], $List$Empty$const),
         );
-        let drawings = _block;
         return open_drawing(model, drawings, n, default_code);
       }
     }
@@ -3195,38 +3222,117 @@ export function update(model, msg) {
       return [model, $effect.none()];
     } else {
       let open = !model.card_open;
-      let model$1 = new Model(
-        model.source,
-        model.code_open,
-        model.controls_open,
-        model.output,
-        model.shape_slider,
-        model.rotate_slider,
-        model.gap_slider,
-        model.zoom,
-        model.anim_clock,
-        model.auto_spin,
-        model.speed,
-        model.paused,
-        model.drawings,
-        model.selected,
-        model.layers,
-        model.layer_focus,
-        model.layer_panel,
-        model.color_seed,
-        open,
-        model.view_only,
-        model.card_title,
-        model.card_pages,
-        model.card_index,
-        "",
-      );
       if (open) {
+        let drawings = $data.reset_builtin_drawings(model.drawings);
+        let model$1 = new Model(
+          model.source,
+          model.code_open,
+          model.controls_open,
+          model.output,
+          model.shape_slider,
+          model.rotate_slider,
+          model.gap_slider,
+          model.zoom,
+          model.anim_clock,
+          model.auto_spin,
+          model.speed,
+          model.paused,
+          drawings,
+          model.selected,
+          model.layers,
+          model.layer_focus,
+          model.layer_panel,
+          model.color_seed,
+          true,
+          model.view_only,
+          model.card_title,
+          model.card_pages,
+          model.card_index,
+          "",
+        );
+        save_model_library(model$1);
         save_card_draft(model$1);
+        let $1 = model$1.card_pages;
+        if ($1 instanceof $Empty) {
+          let $2 = $data.builtin_source(model$1.selected);
+          if ($2 instanceof Ok) {
+            let source = $2[0];
+            return [
+              new Model(
+                source,
+                model$1.code_open,
+                model$1.controls_open,
+                model$1.output,
+                model$1.shape_slider,
+                model$1.rotate_slider,
+                model$1.gap_slider,
+                model$1.zoom,
+                model$1.anim_clock,
+                model$1.auto_spin,
+                model$1.speed,
+                model$1.paused,
+                model$1.drawings,
+                model$1.selected,
+                $List$Empty$const,
+                Option$None$const,
+                model$1.layer_panel,
+                model$1.color_seed,
+                model$1.card_open,
+                model$1.view_only,
+                model$1.card_title,
+                model$1.card_pages,
+                model$1.card_index,
+                model$1.share_note,
+              ),
+              $effect.batch(
+                listPrepend(
+                  $editor.mount(source, (var0) => { return new SetCode(var0); }),
+                  listPrepend(
+                    $effect.from(
+                      (dispatch) => { return dispatch(new SetCode(source)); },
+                    ),
+                    $List$Empty$const,
+                  ),
+                ),
+              ),
+            ];
+          } else {
+            return [model$1, $effect.none()];
+          }
+        } else {
+          return [model$1, $effect.none()];
+        }
       } else {
-        undefined;
+        return [
+          new Model(
+            model.source,
+            model.code_open,
+            model.controls_open,
+            model.output,
+            model.shape_slider,
+            model.rotate_slider,
+            model.gap_slider,
+            model.zoom,
+            model.anim_clock,
+            model.auto_spin,
+            model.speed,
+            model.paused,
+            model.drawings,
+            model.selected,
+            model.layers,
+            model.layer_focus,
+            model.layer_panel,
+            model.color_seed,
+            false,
+            model.view_only,
+            model.card_title,
+            model.card_pages,
+            model.card_index,
+            "",
+          ),
+          $effect.none(),
+        ];
       }
-      return [model$1, $effect.none()];
     }
   } else if (msg instanceof SetCardTitle) {
     let title = msg[0];
@@ -5426,15 +5532,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      2526,
+      2573,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 75473,
-        end: 75522,
-        pattern_start: 75484,
-        pattern_end: 75489
+        start: 77424,
+        end: 77473,
+        pattern_start: 77435,
+        pattern_end: 77440
       }
     )
   }
