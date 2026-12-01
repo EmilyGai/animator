@@ -53,6 +53,9 @@ pub const constructors: List(Constructor) = [
   #("BoxedText", ["content", "kind", "font", "center", "color", "box_color"]),
   #("Rotate", ["shape", "degrees"]),
   #("RotateAt", ["shape", "degrees", "around"]),
+  #("Translate", ["shape", "dx", "dy"]),
+  #("Scale", ["shape", "factor"]),
+  #("Hold", []),
   #("Path", ["shape", "start", "end", "thickness"]),
 ]
 

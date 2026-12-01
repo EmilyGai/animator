@@ -517,6 +517,21 @@ export const constructors = /* @__PURE__ */ toList([
     ),
   ],
   [
+    "Translate",
+    /* @__PURE__ */ listPrepend(
+      "shape",
+      listPrepend("dx", listPrepend("dy", $List$Empty$const)),
+    ),
+  ],
+  [
+    "Scale",
+    /* @__PURE__ */ listPrepend(
+      "shape",
+      listPrepend("factor", $List$Empty$const),
+    ),
+  ],
+  ["Hold", $List$Empty$const],
+  [
     "Path",
     /* @__PURE__ */ listPrepend(
       "shape",

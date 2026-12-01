@@ -4,7 +4,9 @@
 //// The user's integers become the Float fields the geometry needs.
 
 import errors.{type EvalError, BadDrawing, PathLimit}
-import evaluator.{type GlobalFrame, type Value, VData, VInt, VList, VString}
+import evaluator.{
+  type GlobalFrame, type Value, VBool, VData, VInt, VList, VString,
+}
 import gleam/int
 import gleam/list
 import gleam/result
@@ -13,9 +15,9 @@ import limits
 import mutable_dict
 import shape.{
   type Path, type Point, type Shape, Background, Circle, ColorLine, CosCurve,
-  CubicCurve, Ellipse, Fill, Line, Outline, Path, Point, QuadraticCurve,
+  CubicCurve, Ellipse, Fill, Hold, Line, Outline, Path, Point, QuadraticCurve,
   QuarticCurve, Rectangle, RegularPolygon, Rotate, RotateAt, SinCurve, Text,
-  Triangle,
+  Scale, Translate, Triangle,
 }
 
 /// Call the program's draw function on shape_slider, returning its list of
@@ -29,15 +31,25 @@ import shape.{
 /// `Rotate(..., rotate_slider)` shapes turn with the UI control (default 0).
 ///
 /// `gap_slider` is bound the same way for line spacing in drawings that use it.
+///
+/// `clock` is animation time in tenths of a second (0 after Restart). The speed
+/// slider advances it; Pause freezes it. Use it to auto-rotate with speed.
+///
+/// `auto_spin` is True while the Spin toggle is on — drawings can case on it
+/// to add `clock` into a Rotate angle only when spinning.
 pub fn try_draw(
   shape_slider: Int,
   global: GlobalFrame,
   color_seed: Int,
   rotate_slider: Int,
   gap_slider: Int,
+  clock: Int,
+  auto_spin: Bool,
 ) -> Result(List(Path), EvalError) {
   mutable_dict.insert(global, "rotate_slider", VInt(rotate_slider))
   mutable_dict.insert(global, "gap_slider", VInt(gap_slider))
+  mutable_dict.insert(global, "clock", VInt(clock))
+  mutable_dict.insert(global, "auto_spin", VBool(auto_spin))
   case evaluator.run("draw", [VInt(shape_slider)], global) {
     Ok(VList(items)) ->
       // The step allowance bounds what evaluation can build, but the
@@ -102,6 +114,7 @@ fn to_shape(
       use #(r, g, blue) <- result.try(to_rgb(color))
       Ok(Background(r, g, blue))
     }
+    VData("Hold", []) -> Ok(Hold)
     VData("Rotate", [inner, VInt(degrees)]) -> {
       use s <- result.try(to_shape(inner, color_seed, index))
       use _ <- result.try(reject_background_rotate(s))
@@ -112,6 +125,17 @@ fn to_shape(
       use _ <- result.try(reject_background_rotate(s))
       use pivot <- result.try(to_point(around))
       Ok(RotateAt(s, int.to_float(degrees), pivot))
+    }
+    VData("Translate", [inner, VInt(dx), VInt(dy)]) -> {
+      use s <- result.try(to_shape(inner, color_seed, index))
+      use _ <- result.try(reject_background_rotate(s))
+      Ok(Translate(s, int.to_float(dx), int.to_float(dy)))
+    }
+    VData("Scale", [inner, VInt(factor)]) -> {
+      use s <- result.try(to_shape(inner, color_seed, index))
+      use _ <- result.try(reject_background_rotate(s))
+      // factor is percent (100 = unchanged) so draw code can stay in Ints.
+      Ok(Scale(s, int.to_float(factor) /. 100.0))
     }
     VData("Text", [VString(content), VString(kind), VString(font), center, color]) -> {
       use c <- result.try(to_point(center))
@@ -239,8 +263,11 @@ fn to_geometry(v: Value) -> Result(Shape, EvalError) {
 fn reject_background_rotate(s: Shape) -> Result(Nil, EvalError) {
   case s {
     Background(_, _, _) ->
-      Error(BadDrawing("Background cannot be rotated"))
-    Rotate(inner, _) | RotateAt(inner, _, _) -> reject_background_rotate(inner)
+      Error(BadDrawing("Background cannot be rotated, translated, or scaled"))
+    Rotate(inner, _)
+    | RotateAt(inner, _, _)
+    | Translate(inner, _, _)
+    | Scale(inner, _) -> reject_background_rotate(inner)
     Fill(inner, _, _, _) | Outline(inner, _, _, _) ->
       reject_background_rotate(inner)
     _ -> Ok(Nil)

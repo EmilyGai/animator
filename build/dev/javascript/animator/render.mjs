@@ -5,9 +5,18 @@ import * as $list from "../gleam_stdlib/gleam/list.mjs";
 import {
   setDrawing as set_drawing,
   setSpeed as set_speed,
+  setKeepClockRunning as set_keep_clock_running,
   setZoom as set_zoom,
   resetClock as reset_clock,
   restartClock as restart_clock,
+  onClock as on_clock,
+  exportPng as export_png,
+  exportGif as export_gif,
+  gifCaptureStart as gif_capture_start,
+  gifCaptureFrame as gif_capture_frame,
+  gifCaptureFinish as gif_capture_finish,
+  setClock as set_clock,
+  getEndClock as get_end_clock,
 } from "./canvas.mjs";
 import {
   Ok,
@@ -27,6 +36,7 @@ import {
   CubicCurve,
   Ellipse,
   Fill,
+  Hold,
   Line,
   Outline,
   Path,
@@ -37,12 +47,29 @@ import {
   RegularPolygon,
   Rotate,
   RotateAt,
+  Scale,
   SinCurve,
   Text,
+  Translate,
   Triangle,
 } from "./shape.mjs";
 
-export { reset_clock, restart_clock, set_drawing, set_speed, set_zoom };
+export {
+  export_gif,
+  export_png,
+  get_end_clock,
+  gif_capture_finish,
+  gif_capture_frame,
+  gif_capture_start,
+  on_clock,
+  reset_clock,
+  restart_clock,
+  set_clock,
+  set_drawing,
+  set_keep_clock_running,
+  set_speed,
+  set_zoom,
+};
 
 export class RenderPath extends $CustomType {
   constructor(points, thickness, color, start, end, style, text, kind, font, box_color, angle) {
@@ -295,6 +322,54 @@ function styled(base, color, style) {
     base.start,
     base.end,
     style,
+    base.text,
+    base.kind,
+    base.font,
+    base.box_color,
+    base.angle,
+  );
+}
+
+function apply_scale(base, factor) {
+  let _block;
+  let $ = factor <= 0.0;
+  if ($) {
+    _block = 0.01;
+  } else {
+    _block = factor;
+  }
+  let f = _block;
+  let pts = $list.map(
+    base.points,
+    (p) => { return new Point(p.x * f, p.y * f); },
+  );
+  return new RenderPath(
+    pts,
+    base.thickness * f,
+    base.color,
+    base.start,
+    base.end,
+    base.style,
+    base.text,
+    base.kind,
+    base.font,
+    base.box_color,
+    base.angle,
+  );
+}
+
+function apply_translation(base, dx, dy) {
+  let pts = $list.map(
+    base.points,
+    (p) => { return new Point(p.x + dx, p.y + dy); },
+  );
+  return new RenderPath(
+    pts,
+    base.thickness,
+    base.color,
+    base.start,
+    base.end,
+    base.style,
     base.text,
     base.kind,
     base.font,
@@ -581,7 +656,7 @@ export function render_path(path, default_color) {
       default_color,
     );
     return apply_rotation(base, degrees, centroid(base.points));
-  } else {
+  } else if ($ instanceof RotateAt) {
     let inner = $.shape;
     let degrees = $.degrees;
     let around = $.around;
@@ -590,5 +665,36 @@ export function render_path(path, default_color) {
       default_color,
     );
     return apply_rotation(base, degrees, around);
+  } else if ($ instanceof Translate) {
+    let inner = $.shape;
+    let dx = $.dx;
+    let dy = $.dy;
+    let base = render_path(
+      new Path(inner, path.start, path.end, path.thickness),
+      default_color,
+    );
+    return apply_translation(base, dx, dy);
+  } else if ($ instanceof Scale) {
+    let inner = $.shape;
+    let factor = $.factor;
+    let base = render_path(
+      new Path(inner, path.start, path.end, path.thickness),
+      default_color,
+    );
+    return apply_scale(base, factor);
+  } else {
+    return new RenderPath(
+      $List$Empty$const,
+      0.0,
+      "",
+      path.start,
+      path.end,
+      "hold",
+      "",
+      "",
+      "",
+      "",
+      0.0,
+    );
   }
 }

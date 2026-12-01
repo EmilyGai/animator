@@ -1,3 +1,5 @@
+import { encodeGif } from "./gif_encoder.mjs";
+
 // The canvas animation loop. The renderer is kept out of Lustre's virtual DOM:
 // Gleam computes the full curve of every path once (whenever the code or
 // `shape_slider` changes) and pushes it here via `setDrawing`. A single
@@ -22,11 +24,23 @@ let running = false;
 let framesWithoutCanvas = 0;
 // Camera zoom around the world origin. Background fill is not zoomed.
 let zoom = 1;
+// Pan offset in canvas backing-store pixels (applied after centering). Lets
+// you scroll around a zoomed-in drawing; reset when zoom returns to 1×.
+let panX = 0;
+let panY = 0;
+// Gleam callback: floored clock (tenths) whenever it changes, for live redraw.
+let onClockTick = null;
+let lastReportedClock = -1;
+// When true (Spin toggle), clock keeps advancing past endClock so drawings
+// that rotate with `clock` can spin continuously after the reveal finishes.
+let keepClockRunning = false;
 
 const TENTHS_PER_SECOND = 10;
 // How many frames (about 10 seconds' worth) to wait for the canvas to appear
 // before reporting that it hasn't.
 const MAX_FRAMES_WITHOUT_CANVAS = 600;
+// Opaque fill when a drawing has no Background (matches the app chrome).
+const EXPORT_FALLBACK_BG = "#0f0f1e";
 
 // Replace the drawing being animated. `pathList` is the List(RenderPath) built
 // by render.gleam; each path's points are packed into a flat Float64Array so
@@ -86,15 +100,126 @@ export function setSpeed(r) {
   rate = r;
 }
 
+// Allow the animation clock to run past the last path's finish time.
+// Used while auto-spin is on so `clock` in draw code never freezes.
+export function setKeepClockRunning(on) {
+  keepClockRunning = !!on;
+}
+
 // Scale all paths around the canvas centre. Background stays full-bleed.
+// At 1× the view is recentered (pan cleared); above 1×, wheel/drag can pan.
 export function setZoom(z) {
   const n = Number(z);
   zoom = Number.isFinite(n) && n > 0 ? n : 1;
+  if (zoom <= 1) {
+    panX = 0;
+    panY = 0;
+  } else {
+    clampPan();
+  }
+  updateCanvasCursor();
+}
+
+function clampPan() {
+  if (!canvas || zoom <= 1) {
+    panX = 0;
+    panY = 0;
+    return;
+  }
+  // How far the zoomed world sticks out past the viewport on each side.
+  const maxX = (canvas.width / 2) * (zoom - 1);
+  const maxY = (canvas.height / 2) * (zoom - 1);
+  panX = clamp(panX, -maxX, maxX);
+  panY = clamp(panY, -maxY, maxY);
+}
+
+function updateCanvasCursor() {
+  if (!canvas) return;
+  canvas.style.cursor = zoom > 1 ? "grab" : "";
+  canvas.title =
+    zoom > 1
+      ? "Scroll or drag to pan while zoomed in"
+      : "";
+}
+
+/// Attach wheel (scroll) and drag listeners so a zoomed canvas can be panned.
+function bindPanControls(el) {
+  if (el._animatorPanBound) return;
+  el._animatorPanBound = true;
+
+  el.addEventListener(
+    "wheel",
+    (e) => {
+      if (zoom <= 1) return;
+      e.preventDefault();
+      const dpr = window.devicePixelRatio || 1;
+      // Scroll down → look at lower content → move world origin up on screen.
+      let dx = e.deltaX * dpr;
+      let dy = e.deltaY * dpr;
+      // Shift+wheel: treat vertical wheel as horizontal pan.
+      if (e.shiftKey && dx === 0 && dy !== 0) {
+        dx = dy;
+        dy = 0;
+      }
+      panX -= dx;
+      panY -= dy;
+      clampPan();
+    },
+    { passive: false },
+  );
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  el.addEventListener("pointerdown", (e) => {
+    if (zoom <= 1 || e.button !== 0) return;
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    el.style.cursor = "grabbing";
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch (_) {
+      /* ignore */
+    }
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dpr = window.devicePixelRatio || 1;
+    panX += (e.clientX - lastX) * dpr;
+    panY += (e.clientY - lastY) * dpr;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    clampPan();
+  });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    updateCanvasCursor();
+  };
+  el.addEventListener("pointerup", endDrag);
+  el.addEventListener("pointercancel", endDrag);
+}
+
+// Subscribe to integer clock changes (animation time in tenths of a second).
+export function onClock(callback) {
+  onClockTick = typeof callback === "function" ? callback : null;
+  lastReportedClock = -1;
+}
+
+function reportClock() {
+  const t = Math.floor(clock);
+  if (onClockTick && t !== lastReportedClock) {
+    lastReportedClock = t;
+    onClockTick(t);
+  }
 }
 
 // Jump the animation back to the start (empty canvas).
 export function resetClock() {
   clock = 0;
+  lastReportedClock = -1;
+  reportClock();
 }
 
 // Restart playback for the current rate: forward starts empty (clock 0);
@@ -109,6 +234,8 @@ export function restartClock() {
   } else {
     clock = 0;
   }
+  lastReportedClock = -1;
+  reportClock();
 }
 
 function frame(ts) {
@@ -116,12 +243,18 @@ function frame(ts) {
   const dt = Math.min((ts - lastTs) / 1000, 0.1);
   lastTs = ts;
   // The clock runs forward, each path drawing in over its window and then
-  // staying; there is no loop back to an empty canvas. It is bounded at both
-  // ends: reverse rewinds only as far as the start (0), and forward stops the
-  // instant the last path has fully drawn (endClock), so time never runs on past
-  // a finished drawing.
+  // staying; there is no loop back to an empty canvas. Reverse rewinds only as
+  // far as the start (0). Forward normally stops at endClock once every path
+  // has finished — unless keepClockRunning (Spin), so live `clock` redraws
+  // can keep rotating after the reveal. Each redraw replaces the previous
+  // pose (canvas is cleared); nothing is accumulated as trails.
   clock += dt * rate * TENTHS_PER_SECOND;
-  clock = clamp(clock, 0, drawing.endClock);
+  const hi =
+    keepClockRunning || !Number.isFinite(drawing.endClock)
+      ? Infinity
+      : drawing.endClock;
+  clock = clamp(clock, 0, hi);
+  reportClock();
   render();
   requestAnimationFrame(frame);
 }
@@ -152,39 +285,44 @@ function findCanvas() {
   if (el !== canvas) {
     canvas = el;
     ctx = canvas.getContext("2d");
+    bindPanControls(el);
+    updateCanvasCursor();
   }
   return true;
 }
 
 function render() {
-  if (!findCanvas()) return;
+  if (!findCanvas() || !drawing) return;
   ensureSize();
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  paint(ctx, canvas.width, canvas.height, false);
+}
+
+/// Paint the current drawing into any 2D context (live canvas or GIF export).
+/// `opaque` forces a solid backdrop (needed for GIF/PNG so frames aren't blank).
+function paint(target, w, h, opaque) {
+  target.setTransform(1, 0, 0, 1, 0, 0);
   if (drawing.background) {
-    ctx.fillStyle = drawing.background;
-    ctx.fillRect(0, 0, w, h);
+    target.fillStyle = drawing.background;
+    target.fillRect(0, 0, w, h);
+  } else if (opaque) {
+    target.fillStyle = EXPORT_FALLBACK_BG;
+    target.fillRect(0, 0, w, h);
   } else {
-    ctx.clearRect(0, 0, w, h);
+    target.clearRect(0, 0, w, h);
   }
   // Draw functions work in a 0..1000 world centred on the origin: scale it to
   // fill the canvas and translate (0, 0) to the middle, then apply zoom so
-  // strokes/fills/text grow together while the background stays put.
-  const s = { w: w / 1000, h: h / 1000 };
-  ctx.setTransform(s.w * zoom, 0, 0, s.h * zoom, w / 2, h / 2);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+  // strokes/fills/text grow together while the background stays put. panX/panY
+  // shift that centre so a zoomed view can be scrolled.
+  const sx = (w / 1000) * zoom;
+  const sy = (h / 1000) * zoom;
+  target.setTransform(sx, 0, 0, sy, w / 2 + panX, h / 2 + panY);
+  target.lineCap = "round";
+  target.lineJoin = "round";
   for (const p of drawing.paths) {
-    // Each path is revealed by a parameter u ∈ [0, 1] that advances at a steady
-    // rate. A path is complete once u reaches 1.
     const u = penU(p);
-    // `u` clamps to 0 both before a path starts and at the very instant it
-    // does, so it can't tell "not yet" from "just begun". Gate on the start
-    // time instead, so a just-begun path is shown at rest at u = 0
-    // rather than staying hidden until the clock advances.
-    if (clock >= p.start) {
-      drawUpToU(p, u);
+    if (clock >= p.start && p.style !== "hold") {
+      drawUpToU(target, p, u);
     }
   }
 }
@@ -206,9 +344,9 @@ function clamp(x, lo, hi) {
 
 // Stroke the first `u` fraction of a path's polyline, interpolating the final
 // partial segment so the curve reveals smoothly rather than a vertex at a time.
-function drawUpToU(p, u) {
+function drawUpToU(target, p, u) {
   if (p.style === "text") {
-    drawText(p, u);
+    drawText(target, p, u);
     return;
   }
   const pts = p.pts;
@@ -217,25 +355,25 @@ function drawUpToU(p, u) {
   const segs = count - 1;
   const f = u * segs;
   const k = Math.min(segs, Math.floor(f));
-  ctx.beginPath();
-  ctx.moveTo(pts[0], pts[1]);
-  for (let i = 1; i <= k; i++) ctx.lineTo(pts[2 * i], pts[2 * i + 1]);
+  target.beginPath();
+  target.moveTo(pts[0], pts[1]);
+  for (let i = 1; i <= k; i++) target.lineTo(pts[2 * i], pts[2 * i + 1]);
   const frac = f - k;
   if (k < segs && frac > 0) {
     const ax = pts[2 * k];
     const ay = pts[2 * k + 1];
     const bx = pts[2 * k + 2];
     const by = pts[2 * k + 3];
-    ctx.lineTo(ax + (bx - ax) * frac, ay + (by - ay) * frac);
+    target.lineTo(ax + (bx - ax) * frac, ay + (by - ay) * frac);
   }
   if (p.style === "fill") {
-    ctx.closePath();
-    ctx.fillStyle = p.color;
-    ctx.fill();
+    target.closePath();
+    target.fillStyle = p.color;
+    target.fill();
   } else {
-    ctx.lineWidth = p.thickness;
-    ctx.strokeStyle = p.color;
-    ctx.stroke();
+    target.lineWidth = p.thickness;
+    target.strokeStyle = p.color;
+    target.stroke();
   }
 }
 
@@ -254,20 +392,20 @@ function textFont(kind, font) {
 }
 
 // Fade text in with u; optional box_color draws a padded rect behind the glyphs.
-function drawText(p, u) {
+function drawText(target, p, u) {
   if (u <= 0) return;
   const pts = p.pts;
   if (pts.length < 2) return;
   const x = pts[0];
   const y = pts[1];
-  ctx.save();
-  ctx.globalAlpha = u;
-  ctx.translate(x, y);
-  if (p.angle) ctx.rotate((p.angle * Math.PI) / 180);
-  ctx.font = textFont(p.kind, p.font);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const metrics = ctx.measureText(p.text || "");
+  target.save();
+  target.globalAlpha = u;
+  target.translate(x, y);
+  if (p.angle) target.rotate((p.angle * Math.PI) / 180);
+  target.font = textFont(p.kind, p.font);
+  target.textAlign = "center";
+  target.textBaseline = "middle";
+  const metrics = target.measureText(p.text || "");
   const ascent = metrics.actualBoundingBoxAscent || 20;
   const descent = metrics.actualBoundingBoxDescent || 8;
   const padX = 18;
@@ -275,11 +413,149 @@ function drawText(p, u) {
   const w = Math.max(metrics.width, 1) + padX * 2;
   const h = ascent + descent + padY * 2;
   if (p.box_color) {
-    ctx.fillStyle = p.box_color;
-    ctx.fillRect(-w / 2, -h / 2, w, h);
+    target.fillStyle = p.box_color;
+    target.fillRect(-w / 2, -h / 2, w, h);
   }
-  ctx.fillStyle = p.color;
-  ctx.fillText(p.text || "", 0, 0);
-  ctx.restore();
+  target.fillStyle = p.color;
+  target.fillText(p.text || "", 0, 0);
+  target.restore();
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function safeName(name) {
+  const base = String(name || "drawing")
+    .trim()
+    .replace(/[^\w\-]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return base || "drawing";
+}
+
+/// Snapshot the current canvas frame as a PNG download.
+export function exportPng(name) {
+  if (!findCanvas() || !drawing) return;
+  render();
+  // Composite onto an opaque backdrop so transparent areas aren't black in viewers.
+  const out = document.createElement("canvas");
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const octx = out.getContext("2d");
+  octx.fillStyle = drawing.background || EXPORT_FALLBACK_BG;
+  octx.fillRect(0, 0, out.width, out.height);
+  octx.drawImage(canvas, 0, 0);
+  out.toBlob((blob) => {
+    if (blob) downloadBlob(blob, safeName(name) + ".png");
+  }, "image/png");
+}
+
+// Square GIF export size. Higher = sharper (and larger files).
+const GIF_SIDE = 800;
+
+// Lazy offscreen target so GIF frames do not depend on the live DOM canvas,
+// and so importing this module under Node (gleam test) does not touch `document`.
+let exportCanvas = null;
+let exportCtx = null;
+
+function ensureExportTarget() {
+  if (typeof document === "undefined") return null;
+  if (!exportCanvas) {
+    exportCanvas = document.createElement("canvas");
+    exportCtx = exportCanvas.getContext("2d", { willReadFrequently: true });
+  }
+  if (exportCanvas.width !== GIF_SIDE || exportCanvas.height !== GIF_SIDE) {
+    exportCanvas.width = GIF_SIDE;
+    exportCanvas.height = GIF_SIDE;
+  }
+  return exportCtx;
+}
+
+function snapshotSquareFrame() {
+  const target = ensureExportTarget();
+  if (!drawing || !target) {
+    return new Uint8ClampedArray(GIF_SIDE * GIF_SIDE * 4);
+  }
+  paint(target, GIF_SIDE, GIF_SIDE, true);
+  return target.getImageData(0, 0, GIF_SIDE, GIF_SIDE).data.slice();
+}
+
+function downloadGif(name, frames, delayCs) {
+  if (!frames.length) return;
+  try {
+    const blob = encodeGif(frames, GIF_SIDE, GIF_SIDE, delayCs);
+    downloadBlob(blob, safeName(name) + ".gif");
+  } catch (err) {
+    console.error("GIF export failed:", err);
+  }
+}
+
+/// Record the reveal 0→end as one Forever-looping GIF (one canvas, moving picture).
+export function exportGif(name) {
+  if (!drawing) return;
+  const end = Number.isFinite(drawing.endClock) ? drawing.endClock : 0;
+  const savedClock = clock;
+  const savedCallback = onClockTick;
+  onClockTick = null;
+
+  const maxFrames = 60;
+  const step = end <= 0 ? 1 : Math.max(1, end / Math.max(1, maxFrames - 1));
+  const delayCs = Math.max(3, Math.round((step / TENTHS_PER_SECOND) * 100));
+  const frames = [];
+
+  for (let t = 0; t <= end + 1e-6; t += step) {
+    clock = Math.min(t, end);
+    frames.push(snapshotSquareFrame());
+  }
+
+  clock = savedClock;
+  onClockTick = savedCallback;
+  reportClock();
+  render();
+
+  downloadGif(name, frames, delayCs);
+}
+
+// Spin GIF: Gleam redraws each rotated pose; we snapshot the full finished figure.
+let spinGif = null;
+
+/// Begin a Forever-looping spin GIF (one file / one canvas / moving picture).
+export function gifCaptureStart(name, delayCs) {
+  spinGif = {
+    name: safeName(name),
+    delayCs: Math.max(3, delayCs | 0),
+    frames: [],
+  };
+}
+
+/// Snapshot at the current animation clock (partial reveal or finished pose).
+export function gifCaptureFrame() {
+  if (!spinGif || !drawing) return;
+  spinGif.frames.push(snapshotSquareFrame());
+}
+
+/// Jump the canvas clock (tenths). Used while sampling GIF frames from the start.
+export function setClock(t) {
+  const n = Number(t);
+  clock = Number.isFinite(n) && n > 0 ? n : 0;
+  lastReportedClock = -1;
+}
+
+/// End of the current drawing's reveal timeline (or 0 if unknown).
+export function getEndClock() {
+  return drawing && Number.isFinite(drawing.endClock) ? drawing.endClock : 0;
+}
+
+/// Encode and download one Forever-looping GIF file.
+export function gifCaptureFinish() {
+  if (!spinGif) return;
+  const { name, delayCs, frames } = spinGif;
+  spinGif = null;
+  downloadGif(name, frames, delayCs);
 }
 

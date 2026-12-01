@@ -202,6 +202,18 @@ function functions() {
       "like Rotate, but around an explicit pivot",
     ),
     new RefEntry(
+      "Translate(shape, dx: Int, dy: Int)",
+      "move a shape by (dx, dy); wraps Circle/Line/Text/etc. Not for Background",
+    ),
+    new RefEntry(
+      "Scale(shape, factor: Int)",
+      "uniform size about the origin; factor is percent (100 = same size). Not for Background",
+    ),
+    new RefEntry(
+      "Hold()",
+      "extends the timeline without drawing; Path(Hold(), 0, t, 1) lets clock keep running to t",
+    ),
+    new RefEntry(
       "Circle(center: Point, radius: Int)",
       "a circle outline centred at `center`",
     ),
@@ -251,7 +263,19 @@ function functions() {
 function inputs() {
   return listPrepend(
     new RefEntry("shape_slider: Int", "the shape slider value, in [0, 100]"),
-    $List$Empty$const,
+    listPrepend(
+      new RefEntry(
+        "clock: Int",
+        "animation time in tenths of a second; advances with the speed slider, freezes on Pause; keeps going past the reveal while Spin is on",
+      ),
+      listPrepend(
+        new RefEntry(
+          "auto_spin: Bool",
+          "True while the Spin toggle is on; case on it to add clock into a Rotate angle; Spin also keeps clock running so rotation never freezes",
+        ),
+        $List$Empty$const,
+      ),
+    ),
   );
 }
 

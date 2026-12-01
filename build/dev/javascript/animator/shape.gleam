@@ -61,6 +61,15 @@ pub type Shape {
   Rotate(shape: Shape, degrees: Float)
   /// Like Rotate, but around an explicit pivot point.
   RotateAt(shape: Shape, degrees: Float, around: Point)
+  /// Shift `shape` by `(dx, dy)` in world units. Does not apply to Background.
+  /// Fill, Outline, Text, and nested geometry move together.
+  Translate(shape: Shape, dx: Float, dy: Float)
+  /// Uniform scale of `shape` about the world origin by `factor` (1.0 = unchanged).
+  /// Thickness scales with the geometry. Does not apply to Background.
+  Scale(shape: Shape, factor: Float)
+  /// Extends the animation timeline without drawing. Use
+  /// `Path(Hold(), 0, t, 1)` so `clock` can keep advancing to `t`.
+  Hold
 }
 
 pub type Path {

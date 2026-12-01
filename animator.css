@@ -100,7 +100,8 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 
 /* Collapsible reference of the built-ins available to draw functions. */
 .reference {
-  margin: 8px 14px 0;
+  flex-shrink: 0;
+  margin: 8px 14px 12px;
   border: 1px solid #3a3a5e;
   border-radius: 4px;
   background: #0d0d1a;
@@ -115,9 +116,24 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   user-select: none;
 }
 .reference-summary:hover { color: #e8d8b0; }
+/* Scroll the built-in list so a long reference does not swallow the editor. */
 .reference-body {
   padding: 4px 12px 10px;
   border-top: 1px solid #3a3a5e;
+  max-height: min(36vh, 280px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.reference-body::-webkit-scrollbar {
+  width: 8px;
+}
+.reference-body::-webkit-scrollbar-thumb {
+  background: #3a3a5e;
+  border-radius: 4px;
+}
+.reference-body::-webkit-scrollbar-thumb:hover {
+  background: #5a5a8e;
 }
 .reference-group { margin-top: 8px; }
 .reference-group-title {
@@ -192,11 +208,19 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 }
 
 /* Comic-reader zoom (+ | −) at the top-right; kept compact so it stays off the drawing. */
-.zoom-controls {
+/* Zoom row + PNG/GIF stacked at the top-right of the canvas. */
+.top-right-controls {
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 10;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+.zoom-controls {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -207,6 +231,111 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   color: #d4c5a0;
   font-size: 13px;
   line-height: 1;
+}
+.export-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.export-controls .export-btn {
+  background: rgba(10, 10, 20, 0.88);
+}
+.layer-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 200px;
+}
+.layer-select {
+  max-width: 160px;
+  padding: 4px 6px;
+  background: rgba(10, 10, 20, 0.88);
+  border: 1px solid #3a3a5e;
+  border-radius: 4px;
+  color: #d4c5a0;
+  font-size: 12px;
+}
+.layer-chip-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.layer-chip {
+  max-width: 130px;
+  padding: 3px 8px;
+  background: rgba(10, 10, 20, 0.88);
+  border: 1px solid #3a3a5e;
+  border-radius: 4px 0 0 4px;
+  color: #d4c5a0;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layer-chip:hover,
+.layer-chip-remove:hover {
+  color: #fff;
+  border-color: #6a6a9e;
+}
+.layer-chip-focused {
+  border-color: #9a8a60;
+  color: #fff;
+}
+.layer-chip-remove {
+  padding: 3px 7px;
+  background: rgba(10, 10, 20, 0.88);
+  border: 1px solid #3a3a5e;
+  border-radius: 0 4px 4px 0;
+  color: #d4c5a0;
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 1;
+}
+.layer-offset {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  background: rgba(10, 10, 20, 0.88);
+  border: 1px solid #3a3a5e;
+  border-radius: 4px;
+  color: #d4c5a0;
+  font-size: 11px;
+  min-width: 170px;
+}
+.layer-offset-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.layer-offset-control input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+.layer-offset-value {
+  min-width: 2.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.layer-submit-btn {
+  margin-top: 2px;
+  padding: 5px 12px;
+  background: rgba(10, 10, 20, 0.92);
+  border: 1px solid #9a8a60;
+  border-radius: 4px;
+  color: #d4c5a0;
+  font-size: 12px;
+  cursor: pointer;
+}
+.layer-submit-btn:hover {
+  color: #fff;
+  border-color: #c4b480;
+}
+.layer-edit-btn {
+  border-color: #3a3a5e;
 }
 .zoom-btn {
   background: transparent;
@@ -257,6 +386,29 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   background: rgba(10, 10, 20, 0.88);
   border: 1px solid #3a3a5e;
   border-radius: 4px;
+}
+.controls-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -2px 0 0;
+}
+.controls-title {
+  color: #9a8a60;
+  font-size: 11px;
+  text-transform: lowercase;
+  letter-spacing: 0.04em;
+}
+/* Button that reveals the bottom controls again when they are hidden. */
+.reveal-controls {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  background: rgba(10, 10, 20, 0.88);
+  border: 1px solid #3a3a5e;
 }
 .control-row {
   display: flex;

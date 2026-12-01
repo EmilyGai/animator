@@ -18,7 +18,9 @@ import lustre/element/html
 import lustre/event
 import parser
 import render
-import shape.{type Path}
+import shape.{
+  type Path, Background, Hold, Path, Point, RotateAt, Scale, Translate,
+}
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
 /// "https://your-username.github.io/animator/".
@@ -60,7 +62,35 @@ const default_speed = 1.0
 /// must use the empty string.
 const new_drawing_option = ""
 
+/// Placeholder value for the live-layer picker (not a real drawing name).
+const add_layer_option = ""
+
+/// Default import offset range for the layer x/y sliders (world units).
+const layer_offset_min = -400
+
+const layer_offset_max = 400
+
+/// Import size slider: percent of original (100 = unchanged).
+const layer_size_min = 0
+
+const layer_size_max = 400
+
+const layer_size_default = 100
+
+/// Import rotation slider degrees.
+const layer_rotation_min = 0
+
+const layer_rotation_max = 360
+
 // ── Model ──────────────────────────────────────────────────────────────────────
+
+/// A live-imported library drawing and its pose on the canvas.
+/// Size/rotation/offset apply only to this import — never the open drawing.
+/// `id` uniquely identifies this import instance (so the same `name` can
+/// appear more than once); `name` is the library drawing to evaluate.
+pub type Layer {
+  Layer(id: String, name: String, x: Int, y: Int, size: Int, rotation: Int)
+}
 
 pub type Model {
   Model(
@@ -68,6 +98,8 @@ pub type Model {
     source: String,
     // Whether the code editor is shown.
     code_open: Bool,
+    // Whether the bottom animation controls panel is shown.
+    controls_open: Bool,
     output: String,
     // Value passed to draw as shape_slider, in [0, 100].
     shape_slider: Int,
@@ -77,6 +109,10 @@ pub type Model {
     gap_slider: Int,
     // Camera zoom around the canvas centre (Reset restores; Restart does not).
     zoom: Float,
+    // Animation time in tenths of a second, bound as clock in draw code.
+    anim_clock: Int,
+    // When True, drawings can use clock for auto-rotation (Spin toggle).
+    auto_spin: Bool,
     // Animation speed multiplier; negative plays backward.
     speed: Float,
     // When True, the clock is held still via set_speed(0.0).
@@ -85,6 +121,15 @@ pub type Model {
     drawings: List(#(String, String)),
     // Name of the drawing currently open in the editor.
     selected: String,
+    // Other library drawings live-composited under the current one (bottom→top
+    // before the open drawing). Re-evaluated every redraw with the same
+    // sliders / clock / Spin. Backgrounds from layers are dropped.
+    layers: List(Layer),
+    // Which import the layer pose sliders edit (None if no imports).
+    layer_focus: Option(String),
+    // When True, show Add drawing / chips / pose sliders. Submit hides them;
+    // imports stay on the canvas at their last pose.
+    layer_panel: Bool,
     // RandomColorLine palette seed. Stable across shape slider, code edits,
     // Restart, and Pause; Reset picks a new seed for a fresh palette.
     color_seed: Int,
@@ -100,6 +145,10 @@ pub type Msg {
   ZoomOut
   SetSpeed(String)
   TogglePause
+  // Toggle auto-spin: when on, drawings that case on auto_spin add clock to angle.
+  ToggleAutoSpin
+  // Floored animation clock from canvas; redraws so clock can drive rotation.
+  ClockTick(Int)
   // Restore shape/speed/rotate/gap/zoom to their initial defaults.
   ResetSliders
   // Replay the current drawing from the start without changing the code.
@@ -110,10 +159,39 @@ pub type Msg {
   ConfirmNewDrawing(String)
   // Prompt cancelled: re-render so the <select> snaps back to `selected`.
   CancelNewDrawing
+  // Download the current canvas frame as a PNG.
+  ExportPng
+  // Download an animated GIF: reveal from the start (and spin, if Spin is on).
+  ExportGif
+  // One frame of a spin GIF export: (restore_clock, frame_index).
+  ExportGifStep(Int, Int)
+  // Live-import another library drawing onto the current canvas.
+  AddLayer(String)
+  // Remove a live-imported drawing from the canvas stack.
+  RemoveLayer(String)
+  // Select which import the layer pose sliders edit.
+  FocusLayer(String)
+  // Move / scale / rotate the focused import (main drawing unchanged).
+  SetLayerX(String)
+  SetLayerY(String)
+  SetLayerSize(String)
+  SetLayerRotation(String)
+  // Hide import adjustment UI; keep imports drawn at their current pose.
+  SubmitLayers
+  // Show the import adjustment UI again (after Submit).
+  EditLayers
 
   // Layout controls
   ToggleCode
+  // Hide / show the bottom Pause/Spin/slider panel (like the code column).
+  ToggleControls
 }
+
+/// Frames for GIF export: covers reveal from clock 0 through the timeline end.
+const gif_frames = 80
+
+/// Per-frame GIF delay in hundredths of a second at speed 1.0×.
+const gif_delay_cs_at_1x = 4
 
 // ── Init ───────────────────────────────────────────────────────────────────────
 
@@ -127,21 +205,29 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
     Model(
       source: source,
       code_open: True,
+      controls_open: True,
       output: "",
       shape_slider: default_shape_slider,
       rotate_slider: default_rotate_slider,
       gap_slider: default_gap_slider,
       zoom: default_zoom,
+      anim_clock: 0,
+      auto_spin: False,
       speed: default_speed,
       paused: False,
       drawings: library.drawings,
       selected: library.selected,
+      layers: [],
+      layer_focus: None,
+      layer_panel: True,
       // One random seed per page load; never bumped afterward.
       color_seed: int.random(1_000_000_000),
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
       editor.mount(source, SetCode),
+      listen_clock(),
+      effect.from(fn(_dispatch) { render.set_keep_clock_running(False) }),
       effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
     ]),
   )
@@ -153,6 +239,8 @@ fn run_source(
   shape_slider: Int,
   rotate_slider: Int,
   gap_slider: Int,
+  anim_clock: Int,
+  auto_spin: Bool,
   source: String,
   color_seed: Int,
 ) -> Result(List(Path), #(String, Option(Int))) {
@@ -166,6 +254,8 @@ fn run_source(
           color_seed,
           rotate_slider,
           gap_slider,
+          anim_clock,
+          auto_spin,
         )
       {
         Ok(paths) -> Ok(paths)
@@ -182,12 +272,12 @@ fn apply_drawing_result(
   on_ok: fn(List(Path)) -> Effect(Msg),
 ) -> #(Model, Effect(Msg)) {
   case
-    run_source(
-      shape_slider,
-      model.rotate_slider,
-      model.gap_slider,
+    run_composed(
+      model,
       source,
-      model.color_seed,
+      shape_slider,
+      model.anim_clock,
+      model.auto_spin,
     )
   {
     Ok(paths) -> #(
@@ -206,6 +296,170 @@ fn apply_drawing_result(
       ]),
     )
   }
+}
+
+/// Evaluate live layers (bottom→top) then the open drawing. Layer backgrounds
+/// are dropped so the current drawing owns the canvas color.
+fn run_composed(
+  model: Model,
+  source: String,
+  shape_slider: Int,
+  anim_clock: Int,
+  auto_spin: Bool,
+) -> Result(List(Path), #(String, Option(Int))) {
+  use layer_paths <- result.try(eval_layers(
+    model,
+    shape_slider,
+    anim_clock,
+    auto_spin,
+  ))
+  use current <- result.try(
+    run_source(
+      shape_slider,
+      model.rotate_slider,
+      model.gap_slider,
+      anim_clock,
+      auto_spin,
+      source,
+      model.color_seed,
+    ),
+  )
+  Ok(list.append(layer_paths, current))
+}
+
+fn eval_layers(
+  model: Model,
+  shape_slider: Int,
+  anim_clock: Int,
+  auto_spin: Bool,
+) -> Result(List(Path), #(String, Option(Int))) {
+  list.try_fold(model.layers, [], fn(acc, layer) {
+    case layer.name == model.selected {
+      True -> Ok(acc)
+      False ->
+        case find_source(model.drawings, layer.name) {
+          Error(_) ->
+            Error(#("Unknown drawing to import: " <> layer.name, None))
+          Ok(src) ->
+            case
+              run_source(
+                shape_slider,
+                model.rotate_slider,
+                model.gap_slider,
+                anim_clock,
+                auto_spin,
+                src,
+                model.color_seed,
+              )
+            {
+              Ok(paths) ->
+                Ok(
+                  list.append(
+                    acc,
+                    transform_layer_paths(without_background(paths), layer),
+                  ),
+                )
+              Error(err) ->
+                Error(#(
+                  "Import \"" <> layer.name <> "\": " <> err.0,
+                  err.1,
+                ))
+            }
+        }
+    }
+  })
+}
+
+fn without_background(paths: List(Path)) -> List(Path) {
+  list.filter(paths, fn(path) {
+    case path.shape {
+      Background(_, _, _) -> False
+      _ -> True
+    }
+  })
+}
+
+/// Scale → rotate about origin → translate. Skips Hold. Never touches the
+/// open drawing's paths.
+fn transform_layer_paths(paths: List(Path), layer: Layer) -> List(Path) {
+  list.map(paths, fn(path) {
+    case path.shape {
+      Hold -> path
+      _ -> {
+        let shaped = case layer.size == layer_size_default {
+          True -> path.shape
+          False ->
+            Scale(path.shape, int.to_float(layer.size) /. 100.0)
+        }
+        let shaped = case layer.rotation == 0 {
+          True -> shaped
+          False ->
+            RotateAt(
+              shaped,
+              int.to_float(layer.rotation),
+              Point(0.0, 0.0),
+            )
+        }
+        let shaped = case layer.x == 0 && layer.y == 0 {
+          True -> shaped
+          False ->
+            Translate(
+              shaped,
+              int.to_float(layer.x),
+              int.to_float(layer.y),
+            )
+        }
+        Path(shaped, path.start, path.end, path.thickness)
+      }
+    }
+  })
+}
+
+fn has_layer_id(layers: List(Layer), id: String) -> Bool {
+  list.any(layers, fn(layer) { layer.id == id })
+}
+
+/// First copy keeps the drawing name; later copies get `name#2`, `name#3`, …
+fn fresh_layer_id(layers: List(Layer), name: String) -> String {
+  fresh_layer_id_from(layers, name, 1)
+}
+
+fn fresh_layer_id_from(layers: List(Layer), name: String, n: Int) -> String {
+  let id = case n {
+    1 -> name
+    _ -> name <> "#" <> int.to_string(n)
+  }
+  case has_layer_id(layers, id) {
+    True -> fresh_layer_id_from(layers, name, n + 1)
+    False -> id
+  }
+}
+
+fn focused_layer(model: Model) -> Result(Layer, Nil) {
+  case model.layer_focus {
+    None -> Error(Nil)
+    Some(id) -> list.find(model.layers, fn(layer) { layer.id == id })
+  }
+}
+
+fn replace_layer(layers: List(Layer), updated: Layer) -> List(Layer) {
+  list.map(layers, fn(layer) {
+    case layer.id == updated.id {
+      True -> updated
+      False -> layer
+    }
+  })
+}
+
+fn default_layer(id: String, name: String) -> Layer {
+  Layer(
+    id: id,
+    name: name,
+    x: 0,
+    y: 0,
+    size: layer_size_default,
+    rotation: 0,
+  )
 }
 
 fn save_model_library(model: Model) -> Nil {
@@ -244,8 +498,17 @@ fn open_drawing(
   name: String,
   source: String,
 ) -> #(Model, Effect(Msg)) {
+  // Drop layers when switching drawings (and never layer a drawing onto itself).
   let model =
-    Model(..model, drawings: drawings, selected: name, source: source)
+    Model(
+      ..model,
+      drawings: drawings,
+      selected: name,
+      source: source,
+      layers: [],
+      layer_focus: None,
+      layer_panel: True,
+    )
   save_model_library(model)
   #(
     model,
@@ -262,15 +525,34 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
   case msg {
     ToggleCode -> #(Model(..model, code_open: !model.code_open), effect.none())
 
+    ToggleControls -> #(
+      Model(..model, controls_open: !model.controls_open),
+      effect.none(),
+    )
+
     // After each keystroke, re-evaluate, keep the library entry in sync, and save.
     SetCode(text) -> {
       let drawings = upsert_source(model.drawings, model.selected, text)
-      let model = Model(..model, drawings: drawings)
+      let model = Model(..model, drawings: drawings, anim_clock: 0)
       save_model_library(model)
       apply_drawing_result(model, text, model.shape_slider, fn(paths) {
         effect.batch([push_drawing(paths), reset_clock()])
       })
     }
+
+    ClockTick(t) ->
+      case t == model.anim_clock {
+        True -> #(model, effect.none())
+        False -> {
+          let model = Model(..model, anim_clock: t)
+          apply_drawing_result(
+            model,
+            model.source,
+            model.shape_slider,
+            push_drawing,
+          )
+        }
+      }
 
     // Shape slider: redraw at the same clock so a finished drawing stays complete.
     SetShapeSlider(raw) -> {
@@ -326,6 +608,21 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         True -> #(Model(..model, paused: False), set_speed(model.speed))
       }
 
+    ToggleAutoSpin -> {
+      let model = Model(..model, auto_spin: !model.auto_spin)
+      let #(model, draw_effect) =
+        apply_drawing_result(model, model.source, model.shape_slider, push_drawing)
+      #(
+        model,
+        effect.batch([
+          draw_effect,
+          effect.from(fn(_dispatch) {
+            render.set_keep_clock_running(model.auto_spin)
+          }),
+        ]),
+      )
+    }
+
     // Reset restores default sliders, picks a new RandomColorLine palette,
     // redraws, and replays from the start.
     ResetSliders -> {
@@ -336,6 +633,8 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           rotate_slider: default_rotate_slider,
           gap_slider: default_gap_slider,
           zoom: default_zoom,
+          anim_clock: 0,
+          auto_spin: False,
           speed: default_speed,
           paused: False,
           color_seed: int.random(1_000_000_000),
@@ -353,6 +652,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           draw_effect,
           set_speed(default_speed),
           set_zoom(default_zoom),
+          effect.from(fn(_dispatch) { render.set_keep_clock_running(False) }),
         ]),
       )
     }
@@ -360,14 +660,27 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     // Restart replays immediately (no need to press Play). Forward speed
     // starts empty; negative speed starts from the finished full drawing.
     // Apply speed before seeking so a paused reverse rate (canvas speed 0)
-    // still jumps to the end of the timeline.
-    RestartAnimation -> #(
-      Model(..model, paused: False),
-      effect.from(fn(_dispatch) {
-        render.set_speed(model.speed)
-        render.restart_clock()
-      }),
-    )
+    // still jumps to the end of the timeline. Redraw at clock 0 for spins.
+    RestartAnimation -> {
+      let model = Model(..model, paused: False, anim_clock: 0)
+      let #(model, draw_effect) =
+        apply_drawing_result(
+          model,
+          model.source,
+          model.shape_slider,
+          push_drawing,
+        )
+      #(
+        model,
+        effect.batch([
+          draw_effect,
+          effect.from(fn(_dispatch) {
+            render.set_speed(model.speed)
+            render.restart_clock()
+          }),
+        ]),
+      )
+    }
 
     SelectDrawing(name) ->
       case name {
@@ -398,6 +711,270 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       }
 
     CancelNewDrawing -> #(model, effect.none())
+
+    ExportPng -> #(
+      model,
+      effect.from(fn(_dispatch) { render.export_png(model.selected) }),
+    )
+
+    // GIF from clock 0→end using the user's shape / rotate / gap / Spin, with
+    // frame delay scaled by the speed slider. Forever loop.
+    ExportGif -> {
+      let restore = model.anim_clock
+      case
+        run_composed(
+          model,
+          model.source,
+          model.shape_slider,
+          0,
+          model.auto_spin,
+        )
+      {
+        Ok(paths) -> #(
+          Model(..model, anim_clock: 0),
+          effect.from(fn(dispatch) {
+            let rendered =
+              list.map(paths, fn(path) {
+                render.render_path(path, path_color)
+              })
+            render.set_drawing(rendered)
+            render.gif_capture_start(
+              model.selected,
+              gif_delay_cs(model.speed),
+            )
+            dispatch(ExportGifStep(restore, 0))
+          }),
+        )
+        Error(#(msg, line)) -> #(
+          Model(..model, output: msg),
+          effect.batch([
+            clear_drawing(),
+            case line {
+              Some(n) -> editor.set_error(n, msg)
+              None -> editor.clear_error()
+            },
+          ]),
+        )
+      }
+    }
+
+    ExportGifStep(restore_clock, i) ->
+      case i >= gif_frames {
+        True -> {
+          // Restore the live clock and finish the Forever-looping GIF.
+          let model = Model(..model, anim_clock: restore_clock)
+          let #(model, draw_effect) =
+            apply_drawing_result(
+              model,
+              model.source,
+              model.shape_slider,
+              push_drawing,
+            )
+          #(
+            model,
+            effect.batch([
+              draw_effect,
+              effect.from(fn(_dispatch) { render.gif_capture_finish() }),
+            ]),
+          )
+        }
+        False -> {
+          // Sample evenly from clock 0 to the drawing end (reveal + spin window).
+          let end = gif_timeline_end()
+          let t = case gif_frames <= 1 {
+            True -> 0
+            False -> { i * end } / { gif_frames - 1 }
+          }
+          let model = Model(..model, anim_clock: t)
+          case
+            run_composed(
+              model,
+              model.source,
+              model.shape_slider,
+              t,
+              model.auto_spin,
+            )
+          {
+            Ok(paths) -> #(
+              model,
+              effect.from(fn(dispatch) {
+                let rendered =
+                  list.map(paths, fn(path) {
+                    render.render_path(path, path_color)
+                  })
+                render.set_drawing(rendered)
+                render.set_clock(int.to_float(t))
+                render.gif_capture_frame()
+                dispatch(ExportGifStep(restore_clock, i + 1))
+              }),
+            )
+            Error(#(msg, line)) -> #(
+              Model(..model, output: msg, anim_clock: restore_clock),
+              effect.batch([
+                clear_drawing(),
+                effect.from(fn(_dispatch) { render.gif_capture_finish() }),
+                case line {
+                  Some(n) -> editor.set_error(n, msg)
+                  None -> editor.clear_error()
+                },
+              ]),
+            )
+          }
+        }
+      }
+
+    AddLayer(name) ->
+      case name {
+        "" -> #(model, effect.none())
+        n if n == model.selected -> #(model, effect.none())
+        n ->
+          case find_source(model.drawings, n) {
+            Error(_) -> #(model, effect.none())
+            Ok(_) -> {
+              let id = fresh_layer_id(model.layers, n)
+              let model =
+                Model(
+                  ..model,
+                  layers: list.append(model.layers, [default_layer(id, n)]),
+                  layer_focus: Some(id),
+                  layer_panel: True,
+                )
+              apply_drawing_result(
+                model,
+                model.source,
+                model.shape_slider,
+                push_drawing,
+              )
+            }
+          }
+      }
+
+    RemoveLayer(id) -> {
+      let layers = list.filter(model.layers, fn(layer) { layer.id != id })
+      let layer_focus = case model.layer_focus {
+        Some(focused) if focused == id ->
+          case layers {
+            [first, ..] -> Some(first.id)
+            [] -> None
+          }
+        other -> other
+      }
+      let model = Model(..model, layers: layers, layer_focus: layer_focus)
+      apply_drawing_result(
+        model,
+        model.source,
+        model.shape_slider,
+        push_drawing,
+      )
+    }
+
+    FocusLayer(id) ->
+      case has_layer_id(model.layers, id) {
+        True -> #(
+          Model(..model, layer_focus: Some(id), layer_panel: True),
+          effect.none(),
+        )
+        False -> #(model, effect.none())
+      }
+
+    SetLayerX(raw) ->
+      case focused_layer(model) {
+        Error(_) -> #(model, effect.none())
+        Ok(layer) -> {
+          let x =
+            int.parse(raw)
+            |> result.unwrap(layer.x)
+            |> clamp_layer_offset
+          let model =
+            Model(
+              ..model,
+              layers: replace_layer(model.layers, Layer(..layer, x: x)),
+            )
+          apply_drawing_result(
+            model,
+            model.source,
+            model.shape_slider,
+            push_drawing,
+          )
+        }
+      }
+
+    SetLayerY(raw) ->
+      case focused_layer(model) {
+        Error(_) -> #(model, effect.none())
+        Ok(layer) -> {
+          let y =
+            int.parse(raw)
+            |> result.unwrap(layer.y)
+            |> clamp_layer_offset
+          let model =
+            Model(
+              ..model,
+              layers: replace_layer(model.layers, Layer(..layer, y: y)),
+            )
+          apply_drawing_result(
+            model,
+            model.source,
+            model.shape_slider,
+            push_drawing,
+          )
+        }
+      }
+
+    SetLayerSize(raw) ->
+      case focused_layer(model) {
+        Error(_) -> #(model, effect.none())
+        Ok(layer) -> {
+          let size =
+            int.parse(raw)
+            |> result.unwrap(layer.size)
+            |> clamp_layer_size
+          let model =
+            Model(
+              ..model,
+              layers: replace_layer(model.layers, Layer(..layer, size: size)),
+            )
+          apply_drawing_result(
+            model,
+            model.source,
+            model.shape_slider,
+            push_drawing,
+          )
+        }
+      }
+
+    SetLayerRotation(raw) ->
+      case focused_layer(model) {
+        Error(_) -> #(model, effect.none())
+        Ok(layer) -> {
+          let rotation =
+            int.parse(raw)
+            |> result.unwrap(layer.rotation)
+            |> clamp_layer_rotation
+          let model =
+            Model(
+              ..model,
+              layers: replace_layer(
+                model.layers,
+                Layer(..layer, rotation: rotation),
+              ),
+            )
+          apply_drawing_result(
+            model,
+            model.source,
+            model.shape_slider,
+            push_drawing,
+          )
+        }
+      }
+
+    SubmitLayers ->
+      case model.layers {
+        [] -> #(model, effect.none())
+        _ -> #(Model(..model, layer_panel: False, layer_focus: None), effect.none())
+      }
+
+    EditLayers -> #(Model(..model, layer_panel: True), effect.none())
 
     ConfirmNewDrawing(name) ->
       case name {
@@ -459,6 +1036,38 @@ fn set_zoom(zoom: Float) -> Effect(Msg) {
   effect.from(fn(_dispatch) { render.set_zoom(zoom) })
 }
 
+fn listen_clock() -> Effect(Msg) {
+  effect.from(fn(dispatch) { render.on_clock(fn(t) { dispatch(ClockTick(t)) }) })
+}
+
+/// Timeline length for GIF capture: drawing endClock, at least a short window.
+fn gif_timeline_end() -> Int {
+  let end = float.round(render.get_end_clock())
+  case end < 20 {
+    True -> 20
+    False -> end
+  }
+}
+
+/// GIF frame delay from the speed slider: 1.0× → `gif_delay_cs_at_1x`;
+/// faster speed → shorter delay (quicker playback).
+fn gif_delay_cs(speed: Float) -> Int {
+  let s = float.absolute_value(speed)
+  let s = case s <. 0.1 {
+    True -> 0.1
+    False -> s
+  }
+  let delay = float.round(int.to_float(gif_delay_cs_at_1x) /. s)
+  case delay < 2 {
+    True -> 2
+    False ->
+      case delay > 50 {
+        True -> 50
+        False -> delay
+      }
+  }
+}
+
 fn clamp_zoom(z: Float) -> Float {
   case z <. min_zoom {
     True -> min_zoom
@@ -470,8 +1079,41 @@ fn clamp_zoom(z: Float) -> Float {
   }
 }
 
-/// Parse a range-input value as a Float. HTML often yields integers like "2"
-/// or "-2" at the ends; Gleam's float.parse only accepts a decimal point, so
+fn clamp_layer_offset(n: Int) -> Int {
+  case n < layer_offset_min {
+    True -> layer_offset_min
+    False ->
+      case n > layer_offset_max {
+        True -> layer_offset_max
+        False -> n
+      }
+  }
+}
+
+fn clamp_layer_size(n: Int) -> Int {
+  case n < layer_size_min {
+    True -> layer_size_min
+    False ->
+      case n > layer_size_max {
+        True -> layer_size_max
+        False -> n
+      }
+  }
+}
+
+fn clamp_layer_rotation(n: Int) -> Int {
+  case n < layer_rotation_min {
+    True -> layer_rotation_min
+    False ->
+      case n > layer_rotation_max {
+        True -> layer_rotation_max
+        False -> n
+      }
+  }
+}
+
+/// Parse a range-input value as a Float. HTML often yields integers like "5"
+/// or "-5" at the ends; Gleam's float.parse only accepts a decimal point, so
 /// fall back to int.parse for those.
 fn parse_speed(raw: String) -> Result(Float, Nil) {
   case float.parse(raw) {
@@ -510,6 +1152,7 @@ fn view_anim(model: Model) -> Element(Msg) {
     view_reveal_code(model),
     view_zoom_controls(model),
     view_controls(model),
+    view_reveal_controls(model),
     html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
     case model.output {
       "" -> element.none()
@@ -518,36 +1161,265 @@ fn view_anim(model: Model) -> Element(Msg) {
   ])
 }
 
-/// Comic-reader style + | − zoom at the top-right of the animation pane.
+/// Zoom + PNG/GIF export stacked at the top-right of the animation pane.
 fn view_zoom_controls(model: Model) -> Element(Msg) {
-  html.div(
-    [
-      attr.class("zoom-controls"),
-      attr.attribute("title", "Zoom drawings (background stays put). Default 1.0×"),
-    ],
-    [
+  let gif_title = case model.auto_spin {
+    True ->
+      "Download a Forever-looping GIF using current speed, shape, rotate, gap, and Spin"
+    False ->
+      "Download a Forever-looping GIF using current speed, shape, rotate, and gap"
+  }
+  html.div([attr.class("top-right-controls")], [
+    html.div(
+      [
+        attr.class("zoom-controls"),
+        attr.attribute(
+          "title",
+          "Zoom drawings (background stays put). When zoomed in, scroll or drag the canvas to pan. Default 1.0×",
+        ),
+      ],
+      [
+        html.button(
+          [
+            attr.class("zoom-btn"),
+            attr.attribute("data-test-id", "zoom-out"),
+            event.on_click(ZoomOut),
+          ],
+          [html.text("−")],
+        ),
+        html.span([attr.class("zoom-divider")], [html.text("|")]),
+        html.button(
+          [
+            attr.class("zoom-btn"),
+            attr.attribute("data-test-id", "zoom-in"),
+            event.on_click(ZoomIn),
+          ],
+          [html.text("+")],
+        ),
+        html.span([attr.class("zoom-readout")], [
+          html.text(float.to_string(float.to_precision(model.zoom, 1)) <> "×"),
+        ]),
+      ],
+    ),
+    html.div([attr.class("export-controls")], [
       html.button(
         [
-          attr.class("zoom-btn"),
-          attr.attribute("data-test-id", "zoom-out"),
-          event.on_click(ZoomOut),
+          attr.class("icon-btn export-btn"),
+          attr.attribute("title", "Download the current canvas frame as a PNG"),
+          attr.attribute("data-test-id", "export-png"),
+          event.on_click(ExportPng),
         ],
-        [html.text("−")],
+        [html.text("PNG")],
       ),
-      html.span([attr.class("zoom-divider")], [html.text("|")]),
       html.button(
         [
-          attr.class("zoom-btn"),
-          attr.attribute("data-test-id", "zoom-in"),
-          event.on_click(ZoomIn),
+          attr.class("icon-btn export-btn"),
+          attr.attribute("title", gif_title),
+          attr.attribute("data-test-id", "export-gif"),
+          event.on_click(ExportGif),
         ],
-        [html.text("+")],
+        [html.text("GIF")],
       ),
-      html.span([attr.class("zoom-readout")], [
-        html.text(float.to_string(float.to_precision(model.zoom, 1)) <> "×"),
-      ]),
-    ],
-  )
+    ]),
+    view_layer_controls(model),
+  ])
+}
+
+/// Pick another library drawing to live-import under the current canvas.
+/// Click a chip to focus it; pose sliders adjust only that import.
+/// Submit hides the adjustment UI; imports stay drawn.
+fn view_layer_controls(model: Model) -> Element(Msg) {
+  case model.layer_panel {
+    False ->
+      case model.layers {
+        [] -> element.none()
+        _ ->
+          html.div([attr.class("layer-controls")], [
+            html.button(
+              [
+                attr.class("layer-submit-btn layer-edit-btn"),
+                attr.attribute("data-test-id", "layer-edit"),
+                attr.attribute(
+                  "title",
+                  "Show import controls again (imports stay on the canvas)",
+                ),
+                event.on_click(EditLayers),
+              ],
+              [html.text("Edit imports")],
+            ),
+          ])
+      }
+    True -> view_layer_panel_open(model)
+  }
+}
+
+fn view_layer_panel_open(model: Model) -> Element(Msg) {
+  let choices =
+    list.filter(model.drawings, fn(drawing) { drawing.0 != model.selected })
+  let add_menu = case choices {
+    [] -> element.none()
+    _ ->
+      html.select(
+        [
+          attr.attribute("data-test-id", "layer-select"),
+          attr.class("layer-select"),
+          attr.value(add_layer_option),
+          attr.attribute(
+            "title",
+            "Live-import another drawing onto this canvas (same drawing can be added more than once)",
+          ),
+          event.on_change(AddLayer),
+        ],
+        list.append(
+          [
+            html.option(
+              [attr.value(add_layer_option), attr.selected(True)],
+              "Add drawing…",
+            ),
+          ],
+          list.map(choices, fn(drawing) {
+            html.option(
+              [attr.value(drawing.0), attr.selected(False)],
+              drawing.0,
+            )
+          }),
+        ),
+      )
+  }
+  let chips =
+    list.map(model.layers, fn(layer) {
+      let focused = model.layer_focus == Some(layer.id)
+      let chip_class = case focused {
+        True -> "layer-chip layer-chip-focused"
+        False -> "layer-chip"
+      }
+      html.div([attr.class("layer-chip-row")], [
+        html.button(
+          [
+            attr.class(chip_class),
+            attr.attribute("data-test-id", "layer-focus-" <> layer.id),
+            attr.attribute(
+              "title",
+              "Adjust import \""
+                <> layer.id
+                <> "\" (x/y/size/rotation) — main drawing stays put",
+            ),
+            event.on_click(FocusLayer(layer.id)),
+          ],
+          [html.text(layer.id)],
+        ),
+        html.button(
+          [
+            attr.class("layer-chip-remove"),
+            attr.attribute("data-test-id", "layer-remove-" <> layer.id),
+            attr.attribute("title", "Remove live import \"" <> layer.id <> "\""),
+            event.on_click(RemoveLayer(layer.id)),
+          ],
+          [html.text("×")],
+        ),
+      ])
+    })
+  let pose_sliders = case focused_layer(model) {
+    Error(_) -> element.none()
+    Ok(layer) ->
+      html.div(
+        [
+          attr.class("layer-offset"),
+          attr.attribute(
+            "title",
+            "Pose for import \""
+              <> layer.name
+              <> "\" only — main drawing stays put",
+          ),
+        ],
+        [
+          html.label([attr.class("layer-offset-control")], [
+            html.span([], [html.text("import x")]),
+            html.input([
+              attr.type_("range"),
+              attr.min(int.to_string(layer_offset_min)),
+              attr.max(int.to_string(layer_offset_max)),
+              attr.step("10"),
+              attr.value(int.to_string(layer.x)),
+              attr.attribute("data-test-id", "layer-x-slider"),
+              event.on_input(SetLayerX),
+            ]),
+            html.span([attr.class("layer-offset-value")], [
+              html.text(int.to_string(layer.x)),
+            ]),
+          ]),
+          html.label([attr.class("layer-offset-control")], [
+            html.span([], [html.text("import y")]),
+            html.input([
+              attr.type_("range"),
+              attr.min(int.to_string(layer_offset_min)),
+              attr.max(int.to_string(layer_offset_max)),
+              attr.step("10"),
+              attr.value(int.to_string(layer.y)),
+              attr.attribute("data-test-id", "layer-y-slider"),
+              event.on_input(SetLayerY),
+            ]),
+            html.span([attr.class("layer-offset-value")], [
+              html.text(int.to_string(layer.y)),
+            ]),
+          ]),
+          html.label([attr.class("layer-offset-control")], [
+            html.span([], [html.text("import size")]),
+            html.input([
+              attr.type_("range"),
+              attr.min(int.to_string(layer_size_min)),
+              attr.max(int.to_string(layer_size_max)),
+              attr.step("5"),
+              attr.value(int.to_string(layer.size)),
+              attr.attribute("data-test-id", "layer-size-slider"),
+              event.on_input(SetLayerSize),
+            ]),
+            html.span([attr.class("layer-offset-value")], [
+              html.text(int.to_string(layer.size) <> "%"),
+            ]),
+          ]),
+          html.label([attr.class("layer-offset-control")], [
+            html.span([], [html.text("import rot")]),
+            html.input([
+              attr.type_("range"),
+              attr.min(int.to_string(layer_rotation_min)),
+              attr.max(int.to_string(layer_rotation_max)),
+              attr.step("5"),
+              attr.value(int.to_string(layer.rotation)),
+              attr.attribute("data-test-id", "layer-rotation-slider"),
+              event.on_input(SetLayerRotation),
+            ]),
+            html.span([attr.class("layer-offset-value")], [
+              html.text(int.to_string(layer.rotation) <> "°"),
+            ]),
+          ]),
+        ],
+      )
+  }
+  let submit = case model.layers {
+    [] -> element.none()
+    _ ->
+      html.button(
+        [
+          attr.class("layer-submit-btn"),
+          attr.attribute("data-test-id", "layer-submit"),
+          attr.attribute(
+            "title",
+            "Done adjusting imports — hide controls; imports stay on the canvas",
+          ),
+          event.on_click(SubmitLayers),
+        ],
+        [html.text("Submit")],
+      )
+  }
+  case choices, model.layers {
+    [], [] -> element.none()
+    _, _ ->
+      html.div([attr.class("layer-controls")], [
+        add_menu,
+        ..list.append(chips, [pose_sliders, submit])
+      ])
+  }
 }
 
 /// Drawing library menu for the code-panel header (next to "draw code").
@@ -584,11 +1456,40 @@ fn view_drawing_select(model: Model) -> Element(Msg) {
 }
 
 fn view_controls(model: Model) -> Element(Msg) {
+  case model.controls_open {
+    False -> element.none()
+    True -> view_controls_open(model)
+  }
+}
+
+fn view_controls_open(model: Model) -> Element(Msg) {
   let #(pause_label, pause_title) = case model.paused {
     True -> #("Play", "Resume animation")
     False -> #("Pause", "Pause animation")
   }
+  let #(spin_label, spin_title) = case model.auto_spin {
+    True -> #(
+      "Spinning",
+      "Stop auto-spin (drawings that use auto_spin stop adding clock to the angle)",
+    )
+    False -> #(
+      "Spin",
+      "Start auto-spin: drawings that case on auto_spin rotate with clock (rate follows speed)",
+    )
+  }
   html.div([attr.class("controls")], [
+    html.div([attr.class("controls-header")], [
+      html.span([attr.class("controls-title")], [html.text("controls")]),
+      html.button(
+        [
+          attr.class("icon-btn"),
+          attr.attribute("data-test-id", "hide-controls"),
+          attr.attribute("title", "Hide controls"),
+          event.on_click(ToggleControls),
+        ],
+        [html.text("∨")],
+      ),
+    ]),
     html.div([attr.class("control-row")], [
       html.button(
         [
@@ -597,6 +1498,15 @@ fn view_controls(model: Model) -> Element(Msg) {
           event.on_click(TogglePause),
         ],
         [html.text(pause_label)],
+      ),
+      html.button(
+        [
+          attr.class("icon-btn"),
+          attr.attribute("title", spin_title),
+          attr.attribute("data-test-id", "auto-spin-toggle"),
+          event.on_click(ToggleAutoSpin),
+        ],
+        [html.text(spin_label)],
       ),
       html.button(
         [
@@ -621,8 +1531,8 @@ fn view_controls(model: Model) -> Element(Msg) {
         html.span([attr.class("control-label")], [html.text("speed")]),
         html.input([
           attr.type_("range"),
-          attr.min("-2"),
-          attr.max("2"),
+          attr.min("-5"),
+          attr.max("5"),
           attr.step("0.1"),
           attr.value(float.to_string(model.speed)),
           attr.attribute("data-test-id", "speed-slider"),
@@ -713,6 +1623,23 @@ fn view_reveal_code(model: Model) -> Element(Msg) {
           event.on_click(ToggleCode),
         ],
         [html.text("⟩")],
+      )
+  }
+}
+
+// Brings the bottom controls back when they are hidden (mirrors reveal-code).
+fn view_reveal_controls(model: Model) -> Element(Msg) {
+  case model.controls_open {
+    True -> element.none()
+    False ->
+      html.button(
+        [
+          attr.class("icon-btn reveal-controls"),
+          attr.attribute("data-test-id", "show-controls"),
+          attr.attribute("title", "Show controls"),
+          event.on_click(ToggleControls),
+        ],
+        [html.text("∧")],
       )
   }
 }

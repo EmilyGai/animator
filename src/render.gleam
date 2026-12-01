@@ -5,8 +5,9 @@ import gleam/int
 import gleam/list
 import shape.{
   type Path, type Point, Background, Circle, ColorLine, CosCurve, CubicCurve,
-  Ellipse, Fill, Line, Outline, Path, Point, QuadraticCurve, QuarticCurve,
-  Rectangle, RegularPolygon, Rotate, RotateAt, SinCurve, Text, Triangle,
+  Ellipse, Fill, Hold, Line, Outline, Path, Point, QuadraticCurve, QuarticCurve,
+  Rectangle, RegularPolygon, Rotate, RotateAt, Scale, SinCurve, Text,
+  Translate, Triangle,
 }
 
 /// One path as canvas.mjs setDrawing consumes it (field by field): the
@@ -46,6 +47,11 @@ pub fn set_drawing(paths: List(RenderPath)) -> Nil
 @external(javascript, "./canvas.mjs", "setSpeed")
 pub fn set_speed(rate: Float) -> Nil
 
+/// When True, the canvas clock keeps advancing past the last path finish so
+/// drawings that rotate with `clock` can spin continuously (Spin toggle).
+@external(javascript, "./canvas.mjs", "setKeepClockRunning")
+pub fn set_keep_clock_running(on: Bool) -> Nil
+
 /// Camera zoom around the world origin. Background colour is not zoomed.
 @external(javascript, "./canvas.mjs", "setZoom")
 pub fn set_zoom(zoom: Float) -> Nil
@@ -60,6 +66,39 @@ pub fn reset_clock() -> Nil
 @external(javascript, "./canvas.mjs", "restartClock")
 pub fn restart_clock() -> Nil
 
+/// Register a callback invoked when the floored animation clock (tenths) changes.
+@external(javascript, "./canvas.mjs", "onClock")
+pub fn on_clock(callback: fn(Int) -> Nil) -> Nil
+
+/// Download the current canvas frame as a PNG named after the drawing.
+@external(javascript, "./canvas.mjs", "exportPng")
+pub fn export_png(name: String) -> Nil
+
+/// Download an animated GIF of the reveal from clock 0 through the last path
+/// (loops forever).
+@external(javascript, "./canvas.mjs", "exportGif")
+pub fn export_gif(name: String) -> Nil
+
+/// Start a spin GIF capture session (Gleam redraws each pose, then snapshots).
+@external(javascript, "./canvas.mjs", "gifCaptureStart")
+pub fn gif_capture_start(name: String, delay_cs: Int) -> Nil
+
+/// Snapshot the current canvas into the open spin GIF capture.
+@external(javascript, "./canvas.mjs", "gifCaptureFrame")
+pub fn gif_capture_frame() -> Nil
+
+/// Finish the spin GIF and download it (loops forever).
+@external(javascript, "./canvas.mjs", "gifCaptureFinish")
+pub fn gif_capture_finish() -> Nil
+
+/// Set the canvas animation clock (tenths of a second).
+@external(javascript, "./canvas.mjs", "setClock")
+pub fn set_clock(t: Float) -> Nil
+
+/// End time of the current drawing's reveal (tenths), or 0.
+@external(javascript, "./canvas.mjs", "getEndClock")
+pub fn get_end_clock() -> Float
+
 @external(javascript, "./math_ffi.mjs", "sin")
 fn sin(x: Float) -> Float
 
@@ -73,6 +112,20 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
   case path.shape {
     Background(r, g, b_chan) ->
       blank_path(rgb_css(r, g, b_chan), "background")
+    Hold ->
+      RenderPath(
+        [],
+        0.0,
+        "",
+        path.start,
+        path.end,
+        "hold",
+        "",
+        "",
+        "",
+        "",
+        0.0,
+      )
     Rotate(inner, degrees) -> {
       let base =
         render_path(Path(inner, path.start, path.end, path.thickness), default_color)
@@ -82,6 +135,16 @@ pub fn render_path(path: Path, default_color: String) -> RenderPath {
       let base =
         render_path(Path(inner, path.start, path.end, path.thickness), default_color)
       apply_rotation(base, degrees, around)
+    }
+    Translate(inner, dx, dy) -> {
+      let base =
+        render_path(Path(inner, path.start, path.end, path.thickness), default_color)
+      apply_translation(base, dx, dy)
+    }
+    Scale(inner, factor) -> {
+      let base =
+        render_path(Path(inner, path.start, path.end, path.thickness), default_color)
+      apply_scale(base, factor)
     }
     Text(content, kind, font, center, r, g, b_chan, box_filled, br, bg, bb) -> {
       let box = case box_filled {
@@ -250,6 +313,46 @@ fn apply_rotation(
     base.font,
     base.box_color,
     base.angle +. degrees,
+  )
+}
+
+fn apply_translation(base: RenderPath, dx: Float, dy: Float) -> RenderPath {
+  let pts =
+    list.map(base.points, fn(p) { Point(p.x +. dx, p.y +. dy) })
+  RenderPath(
+    pts,
+    base.thickness,
+    base.color,
+    base.start,
+    base.end,
+    base.style,
+    base.text,
+    base.kind,
+    base.font,
+    base.box_color,
+    base.angle,
+  )
+}
+
+fn apply_scale(base: RenderPath, factor: Float) -> RenderPath {
+  let f = case factor <=. 0.0 {
+    True -> 0.01
+    False -> factor
+  }
+  let pts =
+    list.map(base.points, fn(p) { Point(p.x *. f, p.y *. f) })
+  RenderPath(
+    pts,
+    base.thickness *. f,
+    base.color,
+    base.start,
+    base.end,
+    base.style,
+    base.text,
+    base.kind,
+    base.font,
+    base.box_color,
+    base.angle,
   )
 }
 

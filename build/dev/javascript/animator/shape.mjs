@@ -430,6 +430,54 @@ export const Shape$RotateAt$1 = (value) => value.degrees;
 export const Shape$RotateAt$around = (value) => value.around;
 export const Shape$RotateAt$2 = (value) => value.around;
 
+/**
+ * Shift `shape` by `(dx, dy)` in world units. Does not apply to Background.
+ * Fill, Outline, Text, and nested geometry move together.
+ */
+export class Translate extends $CustomType {
+  constructor(shape, dx, dy) {
+    super();
+    this.shape = shape;
+    this.dx = dx;
+    this.dy = dy;
+  }
+}
+export const Shape$Translate = (shape, dx, dy) => new Translate(shape, dx, dy);
+export const Shape$isTranslate = (value) => value instanceof Translate;
+export const Shape$Translate$shape = (value) => value.shape;
+export const Shape$Translate$0 = (value) => value.shape;
+export const Shape$Translate$dx = (value) => value.dx;
+export const Shape$Translate$1 = (value) => value.dx;
+export const Shape$Translate$dy = (value) => value.dy;
+export const Shape$Translate$2 = (value) => value.dy;
+
+/**
+ * Uniform scale of `shape` about the world origin by `factor` (1.0 = unchanged).
+ * Thickness scales with the geometry. Does not apply to Background.
+ */
+export class Scale extends $CustomType {
+  constructor(shape, factor) {
+    super();
+    this.shape = shape;
+    this.factor = factor;
+  }
+}
+export const Shape$Scale = (shape, factor) => new Scale(shape, factor);
+export const Shape$isScale = (value) => value instanceof Scale;
+export const Shape$Scale$shape = (value) => value.shape;
+export const Shape$Scale$0 = (value) => value.shape;
+export const Shape$Scale$factor = (value) => value.factor;
+export const Shape$Scale$1 = (value) => value.factor;
+
+/**
+ * Extends the animation timeline without drawing. Use
+ * `Path(Hold(), 0, t, 1)` so `clock` can keep advancing to `t`.
+ */
+export class Hold extends $CustomType {}
+export const Shape$Hold$const = new Hold();
+export const Shape$Hold = () => Shape$Hold$const;
+export const Shape$isHold = (value) => value instanceof Hold;
+
 export class Path extends $CustomType {
   constructor(shape, start, end, thickness) {
     super();

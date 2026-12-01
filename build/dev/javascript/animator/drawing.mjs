@@ -6,7 +6,7 @@ import * as $string from "../gleam_stdlib/gleam/string.mjs";
 import * as $errors from "./errors.mjs";
 import { BadDrawing, EvalError$PathLimit$const } from "./errors.mjs";
 import * as $evaluator from "./evaluator.mjs";
-import { VData, VInt, VList, VString } from "./evaluator.mjs";
+import { VBool, VData, VInt, VList, VString } from "./evaluator.mjs";
 import {
   Ok,
   Error,
@@ -37,7 +37,10 @@ import {
   RotateAt,
   SinCurve,
   Text,
+  Scale,
+  Translate,
   Triangle,
+  Shape$Hold$const,
 } from "./shape.mjs";
 
 function int_max(a, b) {
@@ -556,11 +559,19 @@ function reject_background_rotate(loop$s) {
       let inner = s.shape;
       loop$s = inner;
     } else if (s instanceof Background) {
-      return new Error(new BadDrawing("Background cannot be rotated"));
+      return new Error(
+        new BadDrawing("Background cannot be rotated, translated, or scaled"),
+      );
     } else if (s instanceof Rotate) {
       let inner = s.shape;
       loop$s = inner;
     } else if (s instanceof RotateAt) {
+      let inner = s.shape;
+      loop$s = inner;
+    } else if (s instanceof Translate) {
+      let inner = s.shape;
+      loop$s = inner;
+    } else if (s instanceof Scale) {
       let inner = s.shape;
       loop$s = inner;
     } else {
@@ -593,7 +604,11 @@ function to_shape(v, color_seed, index) {
   if (v instanceof VData) {
     let $ = v.fields;
     if ($ instanceof $Empty) {
-      return to_geometry(v);
+      if (v.tag === "Hold") {
+        return new Ok(Shape$Hold$const);
+      } else {
+        return to_geometry(v);
+      }
     } else {
       let $1 = $.tail;
       if ($1 instanceof $Empty) {
@@ -703,6 +718,25 @@ function to_shape(v, color_seed, index) {
             } else {
               return to_geometry(v);
             }
+          } else if ($3 === "Scale") {
+            let $4 = $1.head;
+            if ($4 instanceof VInt) {
+              let inner = $.head;
+              let factor = $4[0];
+              return $result.try$(
+                to_shape(inner, color_seed, index),
+                (s) => {
+                  return $result.try$(
+                    reject_background_rotate(s),
+                    (_) => {
+                      return new Ok(new Scale(s, $int.to_float(factor) / 100.0));
+                    },
+                  );
+                },
+              );
+            } else {
+              return to_geometry(v);
+            }
           } else if ($3 === "RandomColorLine") {
             let start = $.head;
             let end = $1.head;
@@ -752,6 +786,32 @@ function to_shape(v, color_seed, index) {
                     );
                   },
                 );
+              } else if ($5 === "Translate") {
+                let $6 = $2.head;
+                if ($6 instanceof VInt) {
+                  let inner = $.head;
+                  let dx = $4[0];
+                  let dy = $6[0];
+                  return $result.try$(
+                    to_shape(inner, color_seed, index),
+                    (s) => {
+                      return $result.try$(
+                        reject_background_rotate(s),
+                        (_) => {
+                          return new Ok(
+                            new Translate(
+                              s,
+                              $int.to_float(dx),
+                              $int.to_float(dy),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  );
+                } else {
+                  return to_geometry(v);
+                }
               } else if ($5 === "ColorLine") {
                 let start = $.head;
                 let end = $4;
@@ -1037,16 +1097,26 @@ function to_path(v, color_seed, index) {
  * `Rotate(..., rotate_slider)` shapes turn with the UI control (default 0).
  *
  * `gap_slider` is bound the same way for line spacing in drawings that use it.
+ *
+ * `clock` is animation time in tenths of a second (0 after Restart). The speed
+ * slider advances it; Pause freezes it. Use it to auto-rotate with speed.
+ *
+ * `auto_spin` is True while the Spin toggle is on — drawings can case on it
+ * to add `clock` into a Rotate angle only when spinning.
  */
 export function try_draw(
   shape_slider,
   global,
   color_seed,
   rotate_slider,
-  gap_slider
+  gap_slider,
+  clock,
+  auto_spin
 ) {
   $mutable_dict.insert(global, "rotate_slider", new VInt(rotate_slider));
   $mutable_dict.insert(global, "gap_slider", new VInt(gap_slider));
+  $mutable_dict.insert(global, "clock", new VInt(clock));
+  $mutable_dict.insert(global, "auto_spin", new VBool(auto_spin));
   let $ = $evaluator.run(
     "draw",
     listPrepend(new VInt(shape_slider), $List$Empty$const),
